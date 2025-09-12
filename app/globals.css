@@ -1,0 +1,180 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Medical theme color tokens */
+  --background: oklch(0.99 0.005 220); /* Very light blue-white */
+  --foreground: oklch(0.15 0.02 220); /* Deep medical blue */
+  --card: oklch(0.98 0.008 220); /* Clean white with slight blue tint */
+  --card-foreground: oklch(0.15 0.02 220);
+  --popover: oklch(0.98 0.008 220);
+  --popover-foreground: oklch(0.15 0.02 220);
+
+  /* Medical Blue Primary */
+  --primary: oklch(0.55 0.15 220); /* Medical blue #0066CC equivalent */
+  --primary-foreground: oklch(0.99 0.005 220);
+
+  /* Medical Green Secondary */
+  --secondary: oklch(0.92 0.02 160); /* Light medical green */
+  --secondary-foreground: oklch(0.25 0.08 160); /* Dark green text */
+
+  /* Muted medical grays */
+  --muted: oklch(0.95 0.01 220); /* Light blue-gray */
+  --muted-foreground: oklch(0.45 0.02 220); /* Medium blue-gray */
+
+  /* Medical green accent */
+  --accent: oklch(0.6 0.12 160); /* Medical green #28A745 equivalent */
+  --accent-foreground: oklch(0.99 0.005 220);
+
+  /* Medical red for alerts */
+  --destructive: oklch(0.55 0.2 15); /* Medical red */
+  --destructive-foreground: oklch(0.99 0.005 220);
+
+  /* Clean borders and inputs */
+  --border: oklch(0.88 0.02 220); /* Light blue-gray border */
+  --input: oklch(0.96 0.01 220); /* Very light input background */
+  --ring: oklch(0.55 0.15 220); /* Focus ring matches primary */
+
+  /* Medical chart colors */
+  --chart-1: oklch(0.55 0.15 220); /* Medical blue */
+  --chart-2: oklch(0.6 0.12 160); /* Medical green */
+  --chart-3: oklch(0.65 0.1 200); /* Light blue */
+  --chart-4: oklch(0.7 0.08 140); /* Mint green */
+  --chart-5: oklch(0.5 0.12 240); /* Deep blue */
+
+  --radius: 0.5rem; /* Slightly smaller radius for medical feel */
+
+  /* Sidebar medical theme */
+  --sidebar: oklch(0.96 0.01 220);
+  --sidebar-foreground: oklch(0.15 0.02 220);
+  --sidebar-primary: oklch(0.55 0.15 220);
+  --sidebar-primary-foreground: oklch(0.99 0.005 220);
+  --sidebar-accent: oklch(0.92 0.02 160);
+  --sidebar-accent-foreground: oklch(0.25 0.08 160);
+  --sidebar-border: oklch(0.88 0.02 220);
+  --sidebar-ring: oklch(0.55 0.15 220);
+}
+
+.dark {
+  --background: oklch(0.08 0.02 220); /* Dark medical blue */
+  --foreground: oklch(0.95 0.01 220); /* Light blue-white text */
+  --card: oklch(0.12 0.02 220);
+  --card-foreground: oklch(0.95 0.01 220);
+  --popover: oklch(0.12 0.02 220);
+  --popover-foreground: oklch(0.95 0.01 220);
+
+  --primary: oklch(0.65 0.15 220); /* Lighter medical blue for dark mode */
+  --primary-foreground: oklch(0.08 0.02 220);
+
+  --secondary: oklch(0.2 0.03 160); /* Dark medical green */
+  --secondary-foreground: oklch(0.85 0.02 160);
+
+  --muted: oklch(0.18 0.02 220);
+  --muted-foreground: oklch(0.65 0.02 220);
+
+  --accent: oklch(0.55 0.12 160); /* Medical green accent */
+  --accent-foreground: oklch(0.95 0.01 220);
+
+  --destructive: oklch(0.6 0.2 15);
+  --destructive-foreground: oklch(0.95 0.01 220);
+
+  --border: oklch(0.25 0.02 220);
+  --input: oklch(0.18 0.02 220);
+  --ring: oklch(0.65 0.15 220);
+
+  --chart-1: oklch(0.65 0.15 220);
+  --chart-2: oklch(0.55 0.12 160);
+  --chart-3: oklch(0.6 0.1 200);
+  --chart-4: oklch(0.65 0.08 140);
+  --chart-5: oklch(0.7 0.12 240);
+
+  --sidebar: oklch(0.12 0.02 220);
+  --sidebar-foreground: oklch(0.95 0.01 220);
+  --sidebar-primary: oklch(0.65 0.15 220);
+  --sidebar-primary-foreground: oklch(0.08 0.02 220);
+  --sidebar-accent: oklch(0.2 0.03 160);
+  --sidebar-accent-foreground: oklch(0.85 0.02 160);
+  --sidebar-border: oklch(0.25 0.02 220);
+  --sidebar-ring: oklch(0.65 0.15 220);
+}
+
+@theme inline {
+  /* optional: --font-sans, --font-serif, --font-mono if they are applied in the layout.tsx */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  /* Medical-specific utility classes */
+  .medical-primary {
+    @apply bg-primary text-primary-foreground;
+  }
+
+  .medical-secondary {
+    @apply bg-secondary text-secondary-foreground;
+  }
+
+  .medical-accent {
+    @apply bg-accent text-accent-foreground;
+  }
+
+  .medical-success {
+    @apply bg-green-600 text-white;
+  }
+
+  .medical-info {
+    @apply bg-blue-600 text-white;
+  }
+
+  .medical-warning {
+    @apply bg-yellow-50 text-yellow-700 border-yellow-200;
+  }
+
+  .medical-error {
+    @apply bg-red-50 text-red-700 border-red-200;
+  }
+
+}
