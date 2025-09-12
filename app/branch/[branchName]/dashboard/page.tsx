@@ -17,6 +17,7 @@ import { AdminEmployeeManagement } from "@/components/admin-employee-management"
 import { logoutAsync, setSelectedBranch, initializeAuth } from "@/store/slices/authSlice"
 import { getAllBranchesAsync, getBranchByIdAsync } from "@/store/slices/branchSlice"
 import { RootState, AppDispatch } from "@/store"
+import { getDashboardData, DashboardData } from "@/services/dashboardService"
 
 export default function BranchDashboardPage() {
   const router = useRouter()
@@ -27,6 +28,8 @@ export default function BranchDashboardPage() {
   const { branches } = useSelector((state: RootState) => state.branches)
   const [activeTab] = useState("overview")
   const [currentBranch, setCurrentBranch] = useState<any>(null)
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
+  const [loading, setLoading] = useState(false)
 
   console.log('Dashboard page loaded for branchName:', branchName)
   console.log('User:', user)
@@ -85,6 +88,45 @@ export default function BranchDashboardPage() {
     }
   }, [branches, branchName, user, router, dispatch])
 
+  // Fetch dashboard data when user and branch are ready
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      if (!user || !currentBranch || !isAuthenticated) {
+        console.log('Prerequisites not met for dashboard API call:', {
+          user: !!user,
+          currentBranch: !!currentBranch,
+          isAuthenticated
+        })
+        return
+      }
+
+      try {
+        setLoading(true)
+        console.log('=== BRANCH DASHBOARD API CALL START ===')
+        console.log('User:', user.name, 'Role:', user.role)
+        console.log('Current Branch:', currentBranch.name, 'ID:', currentBranch._id)
+        console.log('Token from localStorage:', localStorage.getItem('healthcare_token'))
+        
+        const response = await getDashboardData()
+        console.log('=== BRANCH DASHBOARD API RESPONSE ===')
+        console.log('Response:', response)
+        console.log('Response data:', response.data)
+        setDashboardData(response.data)
+      } catch (error: any) {
+        console.error('=== BRANCH DASHBOARD API ERROR ===')
+        console.error('Error:', error)
+        console.error('Error response:', error.response?.data)
+        console.error('Error status:', error.response?.status)
+      } finally {
+        setLoading(false)
+        console.log('=== BRANCH DASHBOARD API CALL END ===')
+      }
+    }
+
+    console.log('Branch dashboard useEffect triggered')
+    fetchDashboardData()
+  }, [user, currentBranch, isAuthenticated])
+
   const getRoleColor = (role: string) => {
     switch (role) {
       case "ADMIN":
@@ -136,6 +178,32 @@ export default function BranchDashboardPage() {
     router.push("/branch-selection")
   }
 
+  const refreshDashboard = async () => {
+    if (!user || !currentBranch) return
+
+    try {
+      setLoading(true)
+      console.log('=== MANUAL REFRESH START ===')
+      console.log('Current user state:', user)
+      console.log('Current branch:', currentBranch)
+      console.log('Token:', localStorage.getItem('healthcare_token'))
+      
+      const response = await getDashboardData()
+      console.log('=== MANUAL REFRESH RESPONSE ===')
+      console.log('Response:', response)
+      console.log('Response data:', response.data)
+      setDashboardData(response.data)
+    } catch (error: any) {
+      console.error('=== MANUAL REFRESH ERROR ===')
+      console.error('Error:', error)
+      console.error('Error response:', error.response?.data)
+      console.error('Error status:', error.response?.status)
+    } finally {
+      setLoading(false)
+      console.log('=== MANUAL REFRESH END ===')
+    }
+  }
+
   if (!user || !currentBranch) {
     return <div>Loading...</div>
   }
@@ -163,6 +231,14 @@ export default function BranchDashboardPage() {
             <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${getRoleColor(user.role)}`}>
               {user.role.replace("_", " ").toUpperCase()}
             </span>
+            <Button
+              variant="outline"
+              onClick={refreshDashboard}
+              disabled={loading}
+              className="border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white"
+            >
+              {loading ? "Refreshing..." : "Refresh"}
+            </Button>
             {user.role === 'ADMIN' && (
               <Button
                 variant="outline"
@@ -207,34 +283,28 @@ export default function BranchDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {currentBranch.branchId === "BR001"
-                      ? "1,234"
-                      : currentBranch.branchId === "BR002"
-                        ? "856"
-                        : currentBranch.branchId === "BR003"
-                          ? "567"
-                          : "234"}
+                    {loading ? "..." : (dashboardData?.patients?.total?.toLocaleString() || "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">+12% from last month</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : (dashboardData?.patients?.changeLabel || "No data available")}
+                  </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Pending Tests</CardTitle>
+                  <CardTitle className="text-sm font-medium">Orders</CardTitle>
                   <span className="text-2xl">🔬</span>
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {currentBranch.branchId === "BR001"
-                      ? "67"
-                      : currentBranch.branchId === "BR002"
-                        ? "98"
-                        : currentBranch.branchId === "BR003"
-                          ? "67"
-                          : "45"}
+                    {loading ? "..." : (dashboardData?.orders?.total || "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">-5% from yesterday</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : dashboardData?.orders ? 
+                      `Pending: ${dashboardData.orders.pending} | Completed: ${dashboardData.orders.completed}` : 
+                      "No data available"}
+                  </p>
                 </CardContent>
               </Card>
 
@@ -245,34 +315,26 @@ export default function BranchDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {currentBranch.branchId === "BR001"
-                      ? "₹28,450"
-                      : currentBranch.branchId === "BR002"
-                        ? "₹28,450"
-                        : currentBranch.branchId === "BR003"
-                          ? "₹18,920"
-                          : "₹12,340"}
+                    {loading ? "..." : (dashboardData?.revenue ? `₹${dashboardData.revenue.total.toLocaleString()}` : "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">+8% from last month</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : (dashboardData?.revenue?.changeLabel || "No data available")}
+                  </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Active Staff</CardTitle>
+                  <CardTitle className="text-sm font-medium">Staff</CardTitle>
                   <span className="text-2xl">👨‍⚕️</span>
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {currentBranch.branchId === "BR001"
-                      ? "89"
-                      : currentBranch.branchId === "BR002"
-                        ? "45"
-                        : currentBranch.branchId === "BR003"
-                          ? "32"
-                          : "28"}
+                    {loading ? "..." : (dashboardData?.staff?.total || "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">+2 new this week</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : (dashboardData?.staff?.changeLabel || "No data available")}
+                  </p>
                 </CardContent>
               </Card>
             </div>
@@ -284,27 +346,26 @@ export default function BranchDashboardPage() {
                   <CardDescription>Latest system activities and updates</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-primary rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">New patient registered</p>
-                      <p className="text-xs text-muted-foreground">2 minutes ago</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-secondary rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">Lab results completed</p>
-                      <p className="text-xs text-muted-foreground">15 minutes ago</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-accent rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">Payment processed</p>
-                      <p className="text-xs text-muted-foreground">1 hour ago</p>
-                    </div>
-                  </div>
+                  {loading ? (
+                    <p className="text-sm text-muted-foreground">Loading activities...</p>
+                  ) : dashboardData?.recentActivities?.length ? (
+                    dashboardData.recentActivities.slice(0, 6).map((activity, index) => (
+                      <div key={index} className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${
+                          activity.type === 'patient_registered' ? 'bg-blue-500' :
+                          activity.type === 'lab_results_completed' ? 'bg-green-500' :
+                          activity.type === 'payment_processed' ? 'bg-yellow-500' :
+                          'bg-gray-500'
+                        }`}></div>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">{activity.message}</p>
+                          <p className="text-xs text-muted-foreground">{activity.timeAgo}</p>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No recent activities</p>
+                  )}
                 </CardContent>
               </Card>
 

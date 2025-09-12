@@ -13,32 +13,77 @@ import { InventoryManagement } from "@/components/inventory-management"
 import { OPDWorkflow } from "@/components/opd-workflow"
 import { LabTechnicianDashboard } from "@/components/lab-technician-dashboard"
 import { AdminEmployeeManagement } from "@/components/admin-employee-management"
+import { getDashboardData, DashboardData } from "@/services/dashboardService"
 
 export default function DashboardPage() {
   const router = useRouter()
   const [user, setUser] = useState<any>(null)
   const [selectedBranch, setSelectedBranch] = useState<string>("")
   const [activeTab, setActiveTab] = useState("overview")
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
+  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
+    console.log('=== USER LOADING START ===')
     const userData = localStorage.getItem("healthcare_user")
     const branchData = localStorage.getItem("selected_branch")
+    console.log('User data from localStorage:', userData)
+    console.log('Branch data from localStorage:', branchData)
 
     if (!userData) {
+      console.log('No user data found, redirecting to login')
       router.push("/login")
       return
     }
 
     const parsedUser = JSON.parse(userData)
+    console.log('Parsed user:', parsedUser)
     setUser(parsedUser)
+    console.log('User state set')
 
     if (parsedUser.canAccessAllBranches && !branchData) {
+      console.log('User can access all branches but no branch selected, redirecting')
       router.push("/branch-selection")
       return
     }
 
     setSelectedBranch(branchData || parsedUser.branch)
+    console.log('=== USER LOADING END ===')
   }, [router])
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      if (!user) {
+        console.log('No user available, skipping API call')
+        return
+      }
+
+      try {
+        setLoading(true)
+        console.log('=== DASHBOARD API CALL START ===')
+        console.log('User:', user)
+        console.log('User role:', user.role)
+        console.log('Token from localStorage:', localStorage.getItem('healthcare_token'))
+        
+        const response = await getDashboardData()
+        console.log('=== DASHBOARD API RESPONSE ===')
+        console.log('Response:', response)
+        console.log('Response data:', response.data)
+        setDashboardData(response.data)
+      } catch (error: any) {
+        console.error('=== DASHBOARD API ERROR ===')
+        console.error('Error:', error)
+        console.error('Error response:', error.response?.data)
+        console.error('Error status:', error.response?.status)
+      } finally {
+        setLoading(false)
+        console.log('=== DASHBOARD API CALL END ===')
+      }
+    }
+
+    console.log('Dashboard useEffect triggered, user:', !!user)
+    fetchDashboardData()
+  }, [user])
 
   const branchNames = {
     downtown: "Downtown Medical Center",
@@ -91,6 +136,29 @@ export default function DashboardPage() {
     router.push("/branch-selection")
   }
 
+  const refreshDashboard = async () => {
+    try {
+      setLoading(true)
+      console.log('=== MANUAL REFRESH START ===')
+      console.log('Current user state:', user)
+      console.log('Token:', localStorage.getItem('healthcare_token'))
+      
+      const response = await getDashboardData()
+      console.log('=== MANUAL REFRESH RESPONSE ===')
+      console.log('Response:', response)
+      console.log('Response data:', response.data)
+      setDashboardData(response.data)
+    } catch (error: any) {
+      console.error('=== MANUAL REFRESH ERROR ===')
+      console.error('Error:', error)
+      console.error('Error response:', error.response?.data)
+      console.error('Error status:', error.response?.status)
+    } finally {
+      setLoading(false)
+      console.log('=== MANUAL REFRESH END ===')
+    }
+  }
+
   if (!user) {
     return <div>Loading...</div>
   }
@@ -120,6 +188,14 @@ export default function DashboardPage() {
             <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${getRoleColor(user.role)}`}>
               {user.role.replace("_", " ").toUpperCase()}
             </span>
+            <Button
+              variant="outline"
+              onClick={refreshDashboard}
+              disabled={loading}
+              className="border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white"
+            >
+              {loading ? "Refreshing..." : "Refresh"}
+            </Button>
             {user.canAccessAllBranches && (
               <Button
                 variant="outline"
@@ -164,34 +240,28 @@ export default function DashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "1,234"
-                      : selectedBranch === "uptown"
-                        ? "856"
-                        : selectedBranch === "suburban"
-                          ? "567"
-                          : "234"}
+                    {loading ? "..." : (dashboardData?.patients?.total?.toLocaleString() || "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">+12% from last month</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : (dashboardData?.patients?.changeLabel || "No data available")}
+                  </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Pending Tests</CardTitle>
+                  <CardTitle className="text-sm font-medium">Orders</CardTitle>
                   <span className="text-2xl">🔬</span>
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "67"
-                      : selectedBranch === "uptown"
-                        ? "98"
-                        : selectedBranch === "suburban"
-                          ? "67"
-                          : "45"}
+                    {loading ? "..." : (dashboardData?.orders?.total || "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">-5% from yesterday</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : dashboardData?.orders ? 
+                      `Pending: ${dashboardData.orders.pending} | Completed: ${dashboardData.orders.completed}` : 
+                      "No data available"}
+                  </p>
                 </CardContent>
               </Card>
 
@@ -202,34 +272,26 @@ export default function DashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "₹28,450"
-                      : selectedBranch === "uptown"
-                        ? "₹28,450"
-                        : selectedBranch === "suburban"
-                          ? "₹18,920"
-                          : "₹12,340"}
+                    {loading ? "..." : (dashboardData?.revenue ? `₹${dashboardData.revenue.total.toLocaleString()}` : "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">+8% from last month</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : (dashboardData?.revenue?.changeLabel || "No data available")}
+                  </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Active Staff</CardTitle>
+                  <CardTitle className="text-sm font-medium">Staff</CardTitle>
                   <span className="text-2xl">👨‍⚕️</span>
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "89"
-                      : selectedBranch === "uptown"
-                        ? "45"
-                        : selectedBranch === "suburban"
-                          ? "32"
-                          : "28"}
+                    {loading ? "..." : (dashboardData?.staff?.total || "No data")}
                   </div>
-                  <p className="text-xs text-muted-foreground">+2 new this week</p>
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "Loading..." : (dashboardData?.staff?.changeLabel || "No data available")}
+                  </p>
                 </CardContent>
               </Card>
             </div>
@@ -241,27 +303,26 @@ export default function DashboardPage() {
                   <CardDescription>Latest system activities and updates</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-primary rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">New patient registered</p>
-                      <p className="text-xs text-muted-foreground">2 minutes ago</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-secondary rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">Lab results completed</p>
-                      <p className="text-xs text-muted-foreground">15 minutes ago</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-accent rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">Payment processed</p>
-                      <p className="text-xs text-muted-foreground">1 hour ago</p>
-                    </div>
-                  </div>
+                  {loading ? (
+                    <p className="text-sm text-muted-foreground">Loading activities...</p>
+                  ) : dashboardData?.recentActivities?.length ? (
+                    dashboardData.recentActivities.slice(0, 6).map((activity, index) => (
+                      <div key={index} className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${
+                          activity.type === 'patient_registered' ? 'bg-blue-500' :
+                          activity.type === 'lab_results_completed' ? 'bg-green-500' :
+                          activity.type === 'payment_processed' ? 'bg-yellow-500' :
+                          'bg-gray-500'
+                        }`}></div>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">{activity.message}</p>
+                          <p className="text-xs text-muted-foreground">{activity.timeAgo}</p>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No recent activities</p>
+                  )}
                 </CardContent>
               </Card>
 

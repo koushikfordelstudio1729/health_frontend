@@ -1,6 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useSelector } from "react-redux"
+import { RootState } from "@/store"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -14,6 +16,7 @@ import { BranchSelector } from "@/components/branch-selector"
 import { OPDWorkflow } from "@/components/opd-workflow"
 import { LabTechnicianDashboard } from "@/components/lab-technician-dashboard"
 import { AdminEmployeeManagement } from "@/components/admin-employee-management"
+import { getDashboardData, DashboardData } from "@/services/dashboardService"
 
 interface DashboardProps {
   user: any
@@ -23,6 +26,56 @@ interface DashboardProps {
 export function Dashboard({ user, onLogout }: DashboardProps) {
   const [activeTab, setActiveTab] = useState("overview")
   const [selectedBranch, setSelectedBranch] = useState<string | null>(user.canAccessAllBranches ? null : user.branch)
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  
+  // Get current user and token from Redux store
+  const { user: currentUser, token, isAuthenticated } = useSelector((state: RootState) => state.auth)
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      if (!isAuthenticated || !token || !currentUser) {
+        console.log('Not authenticated, skipping dashboard data fetch')
+        setLoading(false)
+        return
+      }
+
+      try {
+        setLoading(true)
+        setError(null)
+        console.log('Fetching dashboard data for user:', currentUser.role, 'Branch:', currentUser.branchId)
+        const response = await getDashboardData()
+        console.log('Dashboard API response:', response)
+        setDashboardData(response.data)
+      } catch (err) {
+        console.error('Failed to fetch dashboard data:', err)
+        setError('Failed to load dashboard data')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDashboardData()
+  }, [currentUser, token, isAuthenticated])
+
+  const refreshDashboard = async () => {
+    if (!isAuthenticated || !token || !currentUser) return
+    
+    try {
+      setLoading(true)
+      setError(null)
+      console.log('Manually refreshing dashboard data')
+      const response = await getDashboardData()
+      console.log('Dashboard refresh response:', response)
+      setDashboardData(response.data)
+    } catch (err) {
+      console.error('Failed to refresh dashboard data:', err)
+      setError('Failed to refresh dashboard data')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const branchNames = {
     downtown: "Downtown Medical Center",
@@ -95,6 +148,14 @@ export function Dashboard({ user, onLogout }: DashboardProps) {
             <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${getRoleColor(user.role)}`}>
               {user.role.replace("_", " ").toUpperCase()}
             </span>
+            <Button
+              variant="outline"
+              onClick={refreshDashboard}
+              disabled={loading}
+              className="border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white"
+            >
+              {loading ? "Refreshing..." : "Refresh"}
+            </Button>
             {user.canAccessAllBranches && (
               <Button
                 variant="outline"
@@ -131,114 +192,124 @@ export function Dashboard({ user, onLogout }: DashboardProps) {
           </TabsList>
 
           <TabsContent value="overview">
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-6">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Total Patients</CardTitle>
-                  <span className="text-2xl">👥</span>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "1,234"
-                      : selectedBranch === "uptown"
-                        ? "856"
-                        : selectedBranch === "suburban"
-                          ? "567"
-                          : "234"}
-                  </div>
-                  <p className="text-xs text-muted-foreground">+12% from last month</p>
-                </CardContent>
-              </Card>
+            {loading ? (
+              <div className="flex items-center justify-center h-64">
+                <div className="text-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-medical-primary mx-auto mb-2"></div>
+                  <p className="text-muted-foreground">Loading dashboard data...</p>
+                </div>
+              </div>
+            ) : error ? (
+              <div className="flex items-center justify-center h-64">
+                <div className="text-center">
+                  <p className="text-red-600 mb-2">{error}</p>
+                  <Button onClick={refreshDashboard} variant="outline">
+                    Retry
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-6">
+                  {dashboardData?.userContext.allowedDataTypes.includes('patients') && dashboardData.patients && (
+                    <Card>
+                      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Total Patients</CardTitle>
+                        <span className="text-2xl">👥</span>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">{dashboardData.patients.total.toLocaleString()}</div>
+                        <p className="text-xs text-muted-foreground">{dashboardData.patients.changeLabel}</p>
+                      </CardContent>
+                    </Card>
+                  )}
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Pending Tests</CardTitle>
-                  <span className="text-2xl">🔬</span>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "89"
-                      : selectedBranch === "uptown"
-                        ? "67"
-                        : selectedBranch === "suburban"
-                          ? "45"
-                          : "23"}
-                  </div>
-                  <p className="text-xs text-muted-foreground">-5% from yesterday</p>
-                </CardContent>
-              </Card>
+                  {dashboardData?.userContext.allowedDataTypes.includes('orders') && dashboardData.orders && (
+                    <Card>
+                      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Orders</CardTitle>
+                        <span className="text-2xl">🔬</span>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">{dashboardData.orders.total}</div>
+                        <p className="text-xs text-muted-foreground">
+                          Pending: {dashboardData.orders.pending} | Completed: {dashboardData.orders.completed}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  )}
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Revenue</CardTitle>
-                  <span className="text-2xl">💰</span>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "₹45,231"
-                      : selectedBranch === "uptown"
-                        ? "₹28,450"
-                        : selectedBranch === "suburban"
-                          ? "₹18,920"
-                          : "₹12,340"}
-                  </div>
-                  <p className="text-xs text-muted-foreground">+8% from last month</p>
-                </CardContent>
-              </Card>
+                  {dashboardData?.userContext.allowedDataTypes.includes('revenue') && dashboardData.revenue && (
+                    <Card>
+                      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Revenue</CardTitle>
+                        <span className="text-2xl">💰</span>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">₹{dashboardData.revenue.total.toLocaleString()}</div>
+                        <p className="text-xs text-muted-foreground">{dashboardData.revenue.changeLabel}</p>
+                      </CardContent>
+                    </Card>
+                  )}
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Active Staff</CardTitle>
-                  <span className="text-2xl">👨‍⚕️</span>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">
-                    {selectedBranch === "downtown"
-                      ? "156"
-                      : selectedBranch === "uptown"
-                        ? "89"
-                        : selectedBranch === "suburban"
-                          ? "67"
-                          : "45"}
-                  </div>
-                  <p className="text-xs text-muted-foreground">+2 new this week</p>
-                </CardContent>
-              </Card>
-            </div>
+                  {dashboardData?.userContext.allowedDataTypes.includes('commissions') && dashboardData.commissions && (
+                    <Card>
+                      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Commissions</CardTitle>
+                        <span className="text-2xl">💵</span>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">₹{dashboardData.commissions.total.toLocaleString()}</div>
+                        <p className="text-xs text-muted-foreground">
+                          Paid: ₹{dashboardData.commissions.paid} | Pending: ₹{dashboardData.commissions.pending}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  )}
 
-            <div className="grid gap-6 md:grid-cols-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Recent Activities</CardTitle>
-                  <CardDescription>Latest system activities and updates</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-primary rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">New patient registered</p>
-                      <p className="text-xs text-muted-foreground">2 minutes ago</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-secondary rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">Lab results completed</p>
-                      <p className="text-xs text-muted-foreground">15 minutes ago</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 bg-accent rounded-full"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">Payment processed</p>
-                      <p className="text-xs text-muted-foreground">1 hour ago</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+                  {dashboardData?.userContext.allowedDataTypes.includes('staff') && dashboardData.staff && (
+                    <Card>
+                      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Staff</CardTitle>
+                        <span className="text-2xl">👨‍⚕️</span>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">{dashboardData.staff.total}</div>
+                        <p className="text-xs text-muted-foreground">{dashboardData.staff.changeLabel}</p>
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              </>
+            )}
+
+            {!loading && !error && (
+              <div className="grid gap-6 md:grid-cols-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Recent Activities</CardTitle>
+                    <CardDescription>Latest system activities and updates</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {dashboardData?.recentActivities?.slice(0, 6).map((activity, index) => (
+                      <div key={index} className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${
+                          activity.type === 'patient_registered' ? 'bg-blue-500' :
+                          activity.type === 'lab_results_completed' ? 'bg-green-500' :
+                          activity.type === 'payment_processed' ? 'bg-yellow-500' :
+                          'bg-gray-500'
+                        }`}></div>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">{activity.message}</p>
+                          <p className="text-xs text-muted-foreground">{activity.timeAgo}</p>
+                        </div>
+                      </div>
+                    ))}
+                    {(!dashboardData?.recentActivities || dashboardData.recentActivities.length === 0) && (
+                      <p className="text-sm text-muted-foreground">No recent activities</p>
+                    )}
+                  </CardContent>
+                </Card>
 
               <Card>
                 <CardHeader>
@@ -288,7 +359,8 @@ export function Dashboard({ user, onLogout }: DashboardProps) {
                   )}
                 </CardContent>
               </Card>
-            </div>
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="opd">

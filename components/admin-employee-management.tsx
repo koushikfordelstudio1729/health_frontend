@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useDispatch, useSelector } from "react-redux"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -11,169 +12,185 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Users, UserPlus, Shield, Eye, Stethoscope, FlaskConical } from "lucide-react"
+import { RootState, AppDispatch } from "@/store"
+import { getAllUsersAsync, createUserAsync, updateUserAsync, clearError, CreateUserData } from "@/store/slices/userManagementSlice"
+import { getAllBranchesAsync } from "@/store/slices/branchSlice"
+import { User } from "@/services/authService"
+import { Branch } from "@/services/branchService"
 
 interface AdminEmployeeManagementProps {
   selectedBranch: string
 }
 
 export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagementProps) {
+  const dispatch = useDispatch<AppDispatch>()
+  const { users, isLoading, error } = useSelector((state: RootState) => state.userManagement)
+  const { branches } = useSelector((state: RootState) => state.branches)
+  
   // Get branch name from localStorage instead of using the ID
   const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
   
-  const [employees, setEmployees] = useState([
-    {
-      id: "EMP001",
-      name: "Dr. Sarah Johnson",
-      email: "sarah.johnson@heal.com",
-      role: "opd_staff",
-      branch: "Main Branch",
-      status: "active",
-      accessLevel: "full",
-      createdAt: "2024-01-10T09:00:00Z",
-      lastLogin: "2024-01-15T14:30:00Z",
-      type: "medical_staff",
-    },
-    {
-      id: "EMP002",
-      name: "Mike Wilson",
-      email: "mike.wilson@heal.com",
-      role: "lab_technician",
-      branch: "Main Branch",
-      status: "active",
-      accessLevel: "limited",
-      createdAt: "2024-01-12T10:00:00Z",
-      lastLogin: "2024-01-15T08:15:00Z",
-      type: "medical_staff",
-    },
-    {
-      id: "EMP003",
-      name: "Lisa Chen",
-      email: "lisa.chen@heal.com",
-      role: "manager",
-      branch: "Branch A",
-      status: "pending",
-      accessLevel: "full",
-      createdAt: "2024-01-14T11:00:00Z",
-      lastLogin: null,
-      type: "medical_staff",
-    },
-  ])
+  // Fetch users and branches on component mount
+  useEffect(() => {
+    dispatch(getAllUsersAsync())
+    dispatch(getAllBranchesAsync())
+  }, [dispatch])
 
   const [newStaff, setNewStaff] = useState({
+    username: "",
     name: "",
     email: "",
+    phone: "",
     role: "",
-    branch: selectedBranch,
-    accessLevel: "limited",
-    department: "",
-    qualification: "",
-    experience: "",
+    password: "",
+    branchId: selectedBranch,
+    accessLevel: [] as string[],
   })
 
   const [newEmployee, setNewEmployee] = useState({
+    username: "",
     name: "",
     email: "",
+    phone: "",
     role: "",
-    branch: selectedBranch,
-    accessLevel: "limited",
-    employeeType: "",
-    salary: "",
-    joiningDate: "",
+    password: "",
+    branchId: selectedBranch,
+    accessLevel: [] as string[],
   })
 
-  const [isStaffDialogOpen, setIsStaffDialogOpen] = useState(false)
-  const [isEmployeeDialogOpen, setIsEmployeeDialogOpen] = useState(false)
+  // Dialog states (currently not used in this simplified implementation)
+  // const [isStaffDialogOpen, setIsStaffDialogOpen] = useState(false)
+  // const [isEmployeeDialogOpen, setIsEmployeeDialogOpen] = useState(false)
 
-  const createStaff = () => {
-    const staff = {
-      id: `STF${String(employees.length + 1).padStart(3, "0")}`,
-      ...newStaff,
-      status: "active",
-      createdAt: new Date().toISOString(),
-      lastLogin: null,
-      type: "medical_staff",
+  const createStaff = async () => {
+    const userData: CreateUserData = {
+      username: newStaff.username,
+      name: newStaff.name,
+      email: newStaff.email,
+      phone: newStaff.phone,
+      role: newStaff.role,
+      password: newStaff.password,
+      branchId: newStaff.branchId,
+      accessLevel: newStaff.accessLevel,
     }
-    setEmployees([...employees, staff])
-    setNewStaff({
-      name: "",
-      email: "",
-      role: "",
-      branch: selectedBranch,
-      accessLevel: "limited",
-      department: "",
-      qualification: "",
-      experience: "",
-    })
-    setIsStaffDialogOpen(false)
-  }
-
-  const createEmployee = () => {
-    const employee = {
-      id: `EMP${String(employees.length + 1).padStart(3, "0")}`,
-      ...newEmployee,
-      status: "active",
-      createdAt: new Date().toISOString(),
-      lastLogin: null,
-      type: "general_employee",
+    
+    try {
+      await dispatch(createUserAsync(userData))
+      setNewStaff({
+        username: "",
+        name: "",
+        email: "",
+        phone: "",
+        role: "",
+        password: "",
+        branchId: selectedBranch,
+        accessLevel: [],
+      })
+      // setIsStaffDialogOpen(false)
+    } catch (error) {
+      console.error('Error creating staff:', error)
     }
-    setEmployees([...employees, employee])
-    setNewEmployee({
-      name: "",
-      email: "",
-      role: "",
-      branch: selectedBranch,
-      accessLevel: "limited",
-      employeeType: "",
-      salary: "",
-      joiningDate: "",
-    })
-    setIsEmployeeDialogOpen(false)
   }
 
-  const toggleEmployeeStatus = (employeeId: string) => {
-    setEmployees(
-      employees.map((emp) =>
-        emp.id === employeeId ? { ...emp, status: emp.status === "active" ? "inactive" : "active" } : emp,
-      ),
-    )
+  const createEmployee = async () => {
+    const userData: CreateUserData = {
+      username: newEmployee.username,
+      name: newEmployee.name,
+      email: newEmployee.email,
+      phone: newEmployee.phone,
+      role: newEmployee.role,
+      password: newEmployee.password,
+      branchId: newEmployee.branchId,
+      accessLevel: newEmployee.accessLevel,
+    }
+    
+    try {
+      await dispatch(createUserAsync(userData))
+      setNewEmployee({
+        username: "",
+        name: "",
+        email: "",
+        phone: "",
+        role: "",
+        password: "",
+        branchId: selectedBranch,
+        accessLevel: [],
+      })
+      // setIsEmployeeDialogOpen(false)
+    } catch (error) {
+      console.error('Error creating employee:', error)
+    }
   }
 
-  const updateAccessLevel = (employeeId: string, accessLevel: string) => {
-    setEmployees(employees.map((emp) => (emp.id === employeeId ? { ...emp, accessLevel } : emp)))
+  const toggleEmployeeStatus = async (userId: string) => {
+    const user = users.find(u => u._id === userId)
+    if (user) {
+      try {
+        await dispatch(updateUserAsync({
+          userId: userId,
+          userData: { isActive: !user.isActive }
+        }))
+      } catch (error) {
+        console.error('Error updating user status:', error)
+      }
+    }
   }
 
+  // const updateAccessLevel = async (userId: string, accessLevels: string[]) => {
+  //   try {
+  //     await dispatch(updateUserAsync({
+  //       userId: userId,
+  //       userData: { accessLevel: accessLevels }
+  //     }))
+  //   } catch (error) {
+  //     console.error('Error updating access level:', error)
+  //   }
+  // }
+
+  const getAccessLevelsForRole = (role: string): string[] => {
+    const roleMappings: Record<string, string[]> = {
+      'OPD_STAFF': ['PATIENT_REGISTRATION', 'VISIT_MANAGEMENT', 'PRESCRIPTION_CREATE'],
+      'LAB_STAFF': ['SAMPLE_COLLECTION', 'TEST_PROCESSING', 'REPORT_UPLOAD'],
+      'BRANCH_MANAGER': ['EMPLOYEE_MANAGEMENT', 'REPORTS_VIEW', 'BRANCH_OPERATIONS'],
+      'ADMIN': ['ALL_ACCESS']
+    }
+    return roleMappings[role] || []
+  }
+  
   const getRoleBadgeColor = (role: string) => {
     const colors: Record<string, string> = {
-      admin: "bg-red-100 text-red-800",
-      manager: "bg-blue-100 text-blue-800",
+      ADMIN: "bg-red-100 text-red-800",
+      BRANCH_MANAGER: "bg-blue-100 text-blue-800",
+      OPD_STAFF: "bg-green-100 text-green-800",
+      LAB_STAFF: "bg-purple-100 text-purple-800",
       opd_staff: "bg-green-100 text-green-800",
       lab_technician: "bg-purple-100 text-purple-800",
+      manager: "bg-blue-100 text-blue-800",
       marketing: "bg-orange-100 text-orange-800",
       general: "bg-gray-100 text-gray-800",
     }
     return colors[role] || "bg-gray-100 text-gray-800"
   }
 
-  const getStatusBadge = (status: string) => {
-    const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-      active: "default",
-      inactive: "secondary",
-      pending: "outline",
-    }
-    return <Badge variant={variants[status] || "outline"}>{status}</Badge>
+  const getStatusBadge = (isActive: boolean) => {
+    return <Badge variant={isActive ? "default" : "secondary"}>{isActive ? "active" : "inactive"}</Badge>
   }
 
-  const employeesByRole = {
-    admin: employees.filter((e) => e.role === "admin"),
-    manager: employees.filter((e) => e.role === "manager"),
-    opd_staff: employees.filter((e) => e.role === "opd_staff"),
-    lab_technician: employees.filter((e) => e.role === "lab_technician"),
-    marketing: employees.filter((e) => e.role === "marketing"),
-    general: employees.filter((e) => e.role === "general"),
+  const usersByRole = {
+    ADMIN: users.filter((u) => u.role === "ADMIN"),
+    BRANCH_MANAGER: users.filter((u) => u.role === "BRANCH_MANAGER"),
+    OPD_STAFF: users.filter((u) => u.role === "OPD_STAFF"),
+    LAB_STAFF: users.filter((u) => u.role === "LAB_STAFF"),
   }
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+          {error}
+        </div>
+      )}
+      
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-3xl font-bold tracking-tight text-medical-primary">Employee Management</h2>
@@ -183,6 +200,9 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
           <Badge variant="outline" className="text-sm border-medical-primary text-medical-primary">
             Branch: {branchName}
           </Badge>
+          <Button variant="outline" onClick={() => dispatch(getAllUsersAsync())} disabled={isLoading}>
+            {isLoading ? "Loading..." : "Refresh"}
+          </Button>
         </div>
       </div>
 
@@ -202,7 +222,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-2xl font-bold text-medical-primary">
-                      {employees.filter((e) => e.status === "active").length}
+                      {users.filter((u) => u.isActive).length}
                     </p>
                     <p className="text-sm text-muted-foreground">Active Employees</p>
                   </div>
@@ -216,9 +236,9 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-2xl font-bold text-medical-accent">
-                      {employees.filter((e) => e.status === "pending").length}
+                      {users.filter((u) => !u.isActive).length}
                     </p>
-                    <p className="text-sm text-muted-foreground">Pending Approval</p>
+                    <p className="text-sm text-muted-foreground">Inactive Users</p>
                   </div>
                   <Shield className="h-8 w-8 text-medical-accent" />
                 </div>
@@ -229,7 +249,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
               <CardContent className="pt-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-2xl font-bold text-medical-success">{employeesByRole.opd_staff.length}</p>
+                    <p className="text-2xl font-bold text-medical-success">{usersByRole.OPD_STAFF.length}</p>
                     <p className="text-sm text-muted-foreground">OPD Staff</p>
                   </div>
                   <Stethoscope className="h-8 w-8 text-medical-success" />
@@ -241,8 +261,8 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
               <CardContent className="pt-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-2xl font-bold text-medical-info">{employeesByRole.lab_technician.length}</p>
-                    <p className="text-sm text-muted-foreground">Lab Technicians</p>
+                    <p className="text-2xl font-bold text-medical-info">{usersByRole.LAB_STAFF.length}</p>
+                    <p className="text-sm text-muted-foreground">Lab Staff</p>
                   </div>
                   <FlaskConical className="h-8 w-8 text-medical-info" />
                 </div>
@@ -263,6 +283,16 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
+                  <Label htmlFor="staff-username">Username</Label>
+                  <Input
+                    id="staff-username"
+                    value={newStaff.username}
+                    onChange={(e) => setNewStaff({ ...newStaff, username: e.target.value })}
+                    placeholder="Enter username"
+                  />
+                </div>
+                
+                <div className="space-y-2">
                   <Label htmlFor="staff-name">Full Name</Label>
                   <Input
                     id="staff-name"
@@ -282,6 +312,27 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                     placeholder="Enter email address"
                   />
                 </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="staff-phone">Phone Number</Label>
+                  <Input
+                    id="staff-phone"
+                    value={newStaff.phone}
+                    onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
+                    placeholder="Enter phone number"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="staff-password">Password</Label>
+                  <Input
+                    id="staff-password"
+                    type="password"
+                    value={newStaff.password}
+                    onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })}
+                    placeholder="Enter password"
+                  />
+                </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="staff-role">Medical Role</Label>
@@ -290,95 +341,99 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                       <SelectValue placeholder="Select medical role" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="opd_staff">OPD Staff</SelectItem>
-                      <SelectItem value="lab_technician">Lab Technician</SelectItem>
-                      <SelectItem value="manager">Manager</SelectItem>
+                      <SelectItem value="OPD_STAFF">OPD Staff</SelectItem>
+                      <SelectItem value="LAB_STAFF">Lab Staff</SelectItem>
+                      <SelectItem value="BRANCH_MANAGER">Branch Manager</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="staff-department">Department</Label>
-                  <Select
-                    value={newStaff.department}
-                    onValueChange={(value) => setNewStaff({ ...newStaff, department: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select department" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="opd">OPD</SelectItem>
-                      <SelectItem value="laboratory">Laboratory</SelectItem>
-                      <SelectItem value="radiology">Radiology</SelectItem>
-                      <SelectItem value="pathology">Pathology</SelectItem>
-                      <SelectItem value="administration">Administration</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="staff-qualification">Qualification</Label>
-                  <Input
-                    id="staff-qualification"
-                    value={newStaff.qualification}
-                    onChange={(e) => setNewStaff({ ...newStaff, qualification: e.target.value })}
-                    placeholder="e.g., BMLT, BSc, MSc"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="staff-experience">Experience (Years)</Label>
-                  <Input
-                    id="staff-experience"
-                    value={newStaff.experience}
-                    onChange={(e) => setNewStaff({ ...newStaff, experience: e.target.value })}
-                    placeholder="Years of experience"
-                  />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="staff-branch">Branch</Label>
-                  <Select
-                    value={newStaff.branch}
-                    onValueChange={(value) => setNewStaff({ ...newStaff, branch: value })}
-                  >
+                  <Select value={newStaff.branchId} onValueChange={(value) => setNewStaff({ ...newStaff, branchId: value })}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select branch" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Main Branch">Main Branch</SelectItem>
-                      <SelectItem value="Branch A">Branch A</SelectItem>
-                      <SelectItem value="Branch B">Branch B</SelectItem>
+                      {branches.map((branch) => (
+                        <SelectItem key={branch._id} value={branch._id}>
+                          🏥 {branch.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
+                  {branches.length === 0 && (
+                    <p className="text-sm text-gray-500">Loading branches...</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="staff-access">Access Level</Label>
-                  <Select
-                    value={newStaff.accessLevel}
-                    onValueChange={(value) => setNewStaff({ ...newStaff, accessLevel: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select access level" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="full">Full Access</SelectItem>
-                      <SelectItem value="limited">Limited Access</SelectItem>
-                      <SelectItem value="read_only">Read Only</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="staff-access">Access Levels</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      'PATIENT_REGISTRATION',
+                      'VISIT_MANAGEMENT', 
+                      'PRESCRIPTION_CREATE',
+                      'SAMPLE_COLLECTION',
+                      'TEST_PROCESSING',
+                      'REPORT_UPLOAD',
+                      'EMPLOYEE_MANAGEMENT',
+                      'REPORTS_VIEW',
+                      'BRANCH_OPERATIONS'
+                    ].map((access) => (
+                      <div key={access} className="flex items-center space-x-2">
+                        <input
+                          type="checkbox"
+                          id={`staff-${access}`}
+                          checked={newStaff.accessLevel.includes(access)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setNewStaff({
+                                ...newStaff,
+                                accessLevel: [...newStaff.accessLevel, access]
+                              })
+                            } else {
+                              setNewStaff({
+                                ...newStaff,
+                                accessLevel: newStaff.accessLevel.filter(a => a !== access)
+                              })
+                            }
+                          }}
+                          className="h-4 w-4"
+                        />
+                        <Label htmlFor={`staff-${access}`} className="text-sm">
+                          {access.replace(/_/g, ' ')}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <Button
-                onClick={createStaff}
-                className="w-full bg-medical-primary hover:bg-medical-primary/90"
-                disabled={!newStaff.name || !newStaff.email || !newStaff.role}
-              >
-                <UserPlus className="h-4 w-4 mr-2" />
-                Register Medical Staff
-              </Button>
+              <div className="pt-4 border-t">
+                <Button
+                  onClick={createStaff}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
+                  disabled={!newStaff.username || !newStaff.name || !newStaff.email || !newStaff.phone || !newStaff.role || !newStaff.password || !newStaff.branchId || newStaff.accessLevel.length === 0 || isLoading}
+                >
+                  {isLoading ? (
+                    <div className="flex items-center">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Creating...
+                    </div>
+                  ) : (
+                    <>
+                      <UserPlus className="h-5 w-5 mr-2" />
+                      🚀 CREATE MEDICAL STAFF
+                    </>
+                  )}
+                </Button>
+                {(!newStaff.username || !newStaff.name || !newStaff.email || !newStaff.phone || !newStaff.role || !newStaff.password || !newStaff.branchId || newStaff.accessLevel.length === 0) && (
+                  <p className="text-sm text-gray-500 mt-2 text-center">
+                    Please fill all fields, select a branch, and choose at least one access level
+                  </p>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -394,6 +449,16 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="emp-username">Username</Label>
+                  <Input
+                    id="emp-username"
+                    value={newEmployee.username}
+                    onChange={(e) => setNewEmployee({ ...newEmployee, username: e.target.value })}
+                    placeholder="Enter username"
+                  />
+                </div>
+                
                 <div className="space-y-2">
                   <Label htmlFor="emp-name">Full Name</Label>
                   <Input
@@ -414,6 +479,27 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                     placeholder="Enter email address"
                   />
                 </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="emp-phone">Phone Number</Label>
+                  <Input
+                    id="emp-phone"
+                    value={newEmployee.phone}
+                    onChange={(e) => setNewEmployee({ ...newEmployee, phone: e.target.value })}
+                    placeholder="Enter phone number"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="emp-password">Password</Label>
+                  <Input
+                    id="emp-password"
+                    type="password"
+                    value={newEmployee.password}
+                    onChange={(e) => setNewEmployee({ ...newEmployee, password: e.target.value })}
+                    placeholder="Enter password"
+                  />
+                </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="emp-role">Role</Label>
@@ -425,95 +511,101 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="admin">Admin</SelectItem>
-                      <SelectItem value="marketing">Marketing Employee</SelectItem>
-                      <SelectItem value="general">General Employee</SelectItem>
-                      <SelectItem value="support">Support Staff</SelectItem>
+                      <SelectItem value="ADMIN">Admin</SelectItem>
+                      <SelectItem value="OPD_STAFF">OPD Staff</SelectItem>
+                      <SelectItem value="LAB_STAFF">Lab Staff</SelectItem>
+                      <SelectItem value="BRANCH_MANAGER">Branch Manager</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="emp-type">Employee Type</Label>
-                  <Select
-                    value={newEmployee.employeeType}
-                    onValueChange={(value) => setNewEmployee({ ...newEmployee, employeeType: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select employee type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="full_time">Full Time</SelectItem>
-                      <SelectItem value="part_time">Part Time</SelectItem>
-                      <SelectItem value="contract">Contract</SelectItem>
-                      <SelectItem value="intern">Intern</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="emp-salary">Salary</Label>
-                  <Input
-                    id="emp-salary"
-                    value={newEmployee.salary}
-                    onChange={(e) => setNewEmployee({ ...newEmployee, salary: e.target.value })}
-                    placeholder="Monthly salary"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="emp-joining">Joining Date</Label>
-                  <Input
-                    id="emp-joining"
-                    type="date"
-                    value={newEmployee.joiningDate}
-                    onChange={(e) => setNewEmployee({ ...newEmployee, joiningDate: e.target.value })}
-                  />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="emp-branch">Branch</Label>
-                  <Select
-                    value={newEmployee.branch}
-                    onValueChange={(value) => setNewEmployee({ ...newEmployee, branch: value })}
-                  >
+                  <Select value={newEmployee.branchId} onValueChange={(value) => setNewEmployee({ ...newEmployee, branchId: value })}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select branch" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Main Branch">Main Branch</SelectItem>
-                      <SelectItem value="Branch A">Branch A</SelectItem>
-                      <SelectItem value="Branch B">Branch B</SelectItem>
+                      {branches.map((branch) => (
+                        <SelectItem key={branch._id} value={branch._id}>
+                          🏥 {branch.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
+                  {branches.length === 0 && (
+                    <p className="text-sm text-gray-500">Loading branches...</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="emp-access">Access Level</Label>
-                  <Select
-                    value={newEmployee.accessLevel}
-                    onValueChange={(value) => setNewEmployee({ ...newEmployee, accessLevel: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select access level" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="full">Full Access</SelectItem>
-                      <SelectItem value="limited">Limited Access</SelectItem>
-                      <SelectItem value="read_only">Read Only</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="emp-access">Access Levels</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      'PATIENT_REGISTRATION',
+                      'VISIT_MANAGEMENT', 
+                      'PRESCRIPTION_CREATE',
+                      'SAMPLE_COLLECTION',
+                      'TEST_PROCESSING',
+                      'REPORT_UPLOAD',
+                      'EMPLOYEE_MANAGEMENT',
+                      'REPORTS_VIEW',
+                      'BRANCH_OPERATIONS',
+                      'ALL_ACCESS'
+                    ].map((access) => (
+                      <div key={access} className="flex items-center space-x-2">
+                        <input
+                          type="checkbox"
+                          id={`emp-${access}`}
+                          checked={newEmployee.accessLevel.includes(access)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setNewEmployee({
+                                ...newEmployee,
+                                accessLevel: [...newEmployee.accessLevel, access]
+                              })
+                            } else {
+                              setNewEmployee({
+                                ...newEmployee,
+                                accessLevel: newEmployee.accessLevel.filter(a => a !== access)
+                              })
+                            }
+                          }}
+                          className="h-4 w-4"
+                        />
+                        <Label htmlFor={`emp-${access}`} className="text-sm">
+                          {access.replace(/_/g, ' ')}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <Button
-                onClick={createEmployee}
-                className="w-full bg-medical-accent hover:bg-medical-accent/90"
-                disabled={!newEmployee.name || !newEmployee.email || !newEmployee.role}
-              >
-                <UserPlus className="h-4 w-4 mr-2" />
-                Register Employee
-              </Button>
+              <div className="pt-4 border-t">
+                <Button
+                  onClick={createEmployee}
+                  className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
+                  disabled={!newEmployee.username || !newEmployee.name || !newEmployee.email || !newEmployee.phone || !newEmployee.role || !newEmployee.password || !newEmployee.branchId || newEmployee.accessLevel.length === 0 || isLoading}
+                >
+                  {isLoading ? (
+                    <div className="flex items-center">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Creating...
+                    </div>
+                  ) : (
+                    <>
+                      <UserPlus className="h-5 w-5 mr-2" />
+                      🎯 CREATE EMPLOYEE
+                    </>
+                  )}
+                </Button>
+                {(!newEmployee.username || !newEmployee.name || !newEmployee.email || !newEmployee.phone || !newEmployee.role || !newEmployee.password || !newEmployee.branchId || newEmployee.accessLevel.length === 0) && (
+                  <p className="text-sm text-gray-500 mt-2 text-center">
+                    Please fill all fields, select a branch, and choose at least one access level
+                  </p>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -540,39 +632,30 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {employees.map((employee) => (
-                    <TableRow key={employee.id}>
-                      <TableCell className="font-medium">{employee.id}</TableCell>
-                      <TableCell>{employee.name}</TableCell>
-                      <TableCell>{employee.email}</TableCell>
+                  {users.map((user) => (
+                    <TableRow key={user._id}>
+                      <TableCell className="font-medium">{user.userId}</TableCell>
+                      <TableCell>{user.name}</TableCell>
+                      <TableCell>{user.email}</TableCell>
                       <TableCell>
-                        <Badge className={getRoleBadgeColor(employee.role)}>{employee.role.replace("_", " ")}</Badge>
+                        <Badge className={getRoleBadgeColor(user.role)}>{user.role.replace("_", " ")}</Badge>
                       </TableCell>
-                      <TableCell>{employee.branch}</TableCell>
-                      <TableCell>{getStatusBadge(employee.status)}</TableCell>
+                      <TableCell>{branchName}</TableCell>
+                      <TableCell>{getStatusBadge(user.isActive)}</TableCell>
                       <TableCell>
-                        <Select
-                          value={employee.accessLevel}
-                          onValueChange={(value) => updateAccessLevel(employee.id, value)}
-                        >
-                          <SelectTrigger className="w-32">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="full">Full</SelectItem>
-                            <SelectItem value="limited">Limited</SelectItem>
-                            <SelectItem value="read_only">Read Only</SelectItem>
-                          </SelectContent>
-                        </Select>
+                        <div className="text-xs">
+                          {user.accessLevel.join(", ")}
+                        </div>
                       </TableCell>
                       <TableCell>
-                        {employee.lastLogin ? new Date(employee.lastLogin).toLocaleDateString() : "Never"}
+                        {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : "Never"}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <Switch
-                            checked={employee.status === "active"}
-                            onCheckedChange={() => toggleEmployeeStatus(employee.id)}
+                            checked={user.isActive}
+                            onCheckedChange={() => toggleEmployeeStatus(user._id)}
+                            disabled={isLoading}
                           />
                           <Button variant="outline" size="sm">
                             <Eye className="h-4 w-4" />
