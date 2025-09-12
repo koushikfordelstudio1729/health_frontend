@@ -24,6 +24,9 @@ interface LabTechnicianDashboardProps {
 }
 
 export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnicianDashboardProps) {
+  // Get branch name from localStorage instead of using the ID
+  const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
+  
   const [tests, setTests] = useState([
     {
       id: "T001",
@@ -147,7 +150,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
           <p className="text-muted-foreground">Manage test samples and update test status</p>
         </div>
         <Badge variant="outline" className="text-sm">
-          Branch: {selectedBranch}
+          Branch: {branchName}
         </Badge>
       </div>
 

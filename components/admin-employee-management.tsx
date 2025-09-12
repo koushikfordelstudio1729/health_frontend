@@ -17,6 +17,9 @@ interface AdminEmployeeManagementProps {
 }
 
 export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagementProps) {
+  // Get branch name from localStorage instead of using the ID
+  const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
+  
   const [employees, setEmployees] = useState([
     {
       id: "EMP001",
@@ -178,7 +181,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
         </div>
         <div className="flex items-center gap-4">
           <Badge variant="outline" className="text-sm border-medical-primary text-medical-primary">
-            Branch: {selectedBranch}
+            Branch: {branchName}
           </Badge>
         </div>
       </div>

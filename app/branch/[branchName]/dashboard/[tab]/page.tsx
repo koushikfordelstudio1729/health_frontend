@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter, useParams } from "next/navigation"
+import { useDispatch, useSelector } from "react-redux"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -13,51 +14,74 @@ import { InventoryManagement } from "@/components/inventory-management"
 import { OPDWorkflow } from "@/components/opd-workflow"
 import { LabTechnicianDashboard } from "@/components/lab-technician-dashboard"
 import { AdminEmployeeManagement } from "@/components/admin-employee-management"
+import { logoutAsync, setSelectedBranch, initializeAuth } from "@/store/slices/authSlice"
+import { getAllBranchesAsync, getBranchByIdAsync } from "@/store/slices/branchSlice"
+import { RootState, AppDispatch } from "@/store"
 
-export default function BranchDashboardPage() {
+export default function BranchDashboardTabPage() {
   const router = useRouter()
+  const dispatch = useDispatch<AppDispatch>()
   const params = useParams()
-  const branchId = params?.branchId as string
-  const [user, setUser] = useState<any>(null)
-  const [activeTab] = useState("overview")
+  const branchName = params?.branchName as string
+  const activeTab = (params?.tab as string) || "overview"
+  const { user, isAuthenticated } = useSelector((state: RootState) => state.auth)
+  const { branches } = useSelector((state: RootState) => state.branches)
+  const [currentBranch, setCurrentBranch] = useState<any>(null)
+
+  console.log('Dashboard tab page loaded for branchName:', branchName, 'tab:', activeTab)
 
   useEffect(() => {
-    const userData = localStorage.getItem("healthcare_user")
+    dispatch(initializeAuth())
+  }, [dispatch])
 
-    if (!userData) {
+  useEffect(() => {
+    if (!isAuthenticated) {
       router.push("/login")
       return
     }
 
-    const parsedUser = JSON.parse(userData)
-    setUser(parsedUser)
-
-    // Validate branch access
-    if (!parsedUser.canAccessAllBranches && parsedUser.branch !== branchId) {
-      router.push("/login")
-      return
+    if (user) {
+      // For admin users, fetch all branches
+      // For non-admin users, fetch only their specific branch
+      if (user.role === 'ADMIN') {
+        dispatch(getAllBranchesAsync())
+      } else if (user.branchId) {
+        dispatch(getBranchByIdAsync(user.branchId))
+      }
     }
+  }, [user, isAuthenticated, router, dispatch])
 
-    // Store selected branch
-    localStorage.setItem("selected_branch", branchId)
-  }, [router, branchId])
+  useEffect(() => {
+    if (branches.length > 0 && branchName) {
+      const branch = branches.find(b => {
+        const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+        return slug === branchName
+      })
 
-  const branchNames = {
-    downtown: "Downtown Medical Center",
-    uptown: "Uptown Health Clinic",
-    suburban: "Suburban Family Care",
-    emergency: "Emergency Response Unit",
-  }
+      if (branch) {
+        setCurrentBranch(branch)
+        
+        if (user && user.role !== 'ADMIN' && user.branchId !== branch._id) {
+          router.push("/login")
+          return
+        }
+
+        dispatch(setSelectedBranch(branch._id))
+      } else {
+        router.push("/branch-selection")
+      }
+    }
+  }, [branches, branchName, user, router, dispatch])
 
   const getRoleColor = (role: string) => {
     switch (role) {
-      case "admin":
+      case "ADMIN":
         return "bg-emerald-600 text-white"
-      case "opd_staff":
+      case "OPD_STAFF":
         return "bg-green-600 text-white"
-      case "manager":
+      case "BRANCH_MANAGER":
         return "bg-purple-600 text-white"
-      case "lab_technician":
+      case "LAB_STAFF":
         return "bg-orange-600 text-white"
       default:
         return "bg-gray-500 text-white"
@@ -67,33 +91,49 @@ export default function BranchDashboardPage() {
   const getAvailableTabs = () => {
     if (!user) return []
     
-    const baseTabs = [{ id: "overview", label: "Overview", roles: ["admin", "opd_staff", "manager", "lab_technician"] }]
+    const baseTabs = [{ id: "overview", label: "Overview", roles: ["ADMIN", "OPD_STAFF", "BRANCH_MANAGER", "LAB_STAFF"] }]
 
     const roleTabs = [
-      { id: "opd", label: "OPD Management", roles: ["admin", "opd_staff", "manager"] },
-      { id: "lab-tech", label: "Lab Tests", roles: ["admin", "lab_technician"] },
-      { id: "admin", label: "Admin Panel", roles: ["admin"] },
-      { id: "patients", label: "All Patients", roles: ["admin", "manager"] },
-      { id: "doctors", label: "Doctors", roles: ["admin", "manager"] },
-      { id: "payments", label: "Payments", roles: ["admin", "manager"] },
-      { id: "inventory", label: "Inventory", roles: ["admin", "manager"] },
+      { id: "opd", label: "OPD Management", roles: ["ADMIN", "OPD_STAFF", "BRANCH_MANAGER"] },
+      { id: "lab-tech", label: "Lab Tests", roles: ["ADMIN", "LAB_STAFF"] },
+      { id: "admin", label: "Admin Panel", roles: ["ADMIN"] },
+      { id: "patients", label: "All Patients", roles: ["ADMIN", "BRANCH_MANAGER"] },
+      { id: "doctors", label: "Doctors", roles: ["ADMIN", "BRANCH_MANAGER"] },
+      { id: "payments", label: "Payments", roles: ["ADMIN", "BRANCH_MANAGER"] },
+      { id: "inventory", label: "Inventory", roles: ["ADMIN", "BRANCH_MANAGER"] },
     ]
 
     return [...baseTabs, ...roleTabs.filter((tab) => tab.roles.includes(user.role))]
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem("healthcare_user")
-    localStorage.removeItem("selected_branch")
+  const handleTabChange = (tabValue: string) => {
+    if (tabValue === "overview") {
+      router.push(`/branch/${branchName}/dashboard`)
+    } else {
+      router.push(`/branch/${branchName}/dashboard/${tabValue}`)
+    }
+  }
+
+  const handleLogout = async () => {
+    await dispatch(logoutAsync())
     router.push("/login")
   }
 
   const handleSwitchBranch = () => {
-    localStorage.removeItem("selected_branch")
+    dispatch(setSelectedBranch(null))
     router.push("/branch-selection")
   }
 
-  if (!user) {
+  if (!user || !currentBranch) {
+    return <div>Loading...</div>
+  }
+
+  // Validate that the current tab is available to the user
+  const availableTabs = getAvailableTabs()
+  const currentTab = availableTabs.find(tab => tab.id === activeTab)
+  
+  if (!currentTab && activeTab !== "overview") {
+    router.push(`/branch/${branchName}/dashboard`)
     return <div>Loading...</div>
   }
 
@@ -111,7 +151,7 @@ export default function BranchDashboardPage() {
               <p className="text-sm text-muted-foreground">
                 Welcome back, {user.name}
                 <span className="ml-2 text-medical-primary">
-                  • {branchNames[branchId as keyof typeof branchNames]}
+                  • {currentBranch.name}
                 </span>
               </p>
             </div>
@@ -120,7 +160,7 @@ export default function BranchDashboardPage() {
             <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${getRoleColor(user.role)}`}>
               {user.role.replace("_", " ").toUpperCase()}
             </span>
-            {user.canAccessAllBranches && (
+            {user.role === 'ADMIN' && (
               <Button
                 variant="outline"
                 onClick={handleSwitchBranch}
@@ -142,13 +182,7 @@ export default function BranchDashboardPage() {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6">
-        <Tabs value={activeTab} onValueChange={(tabValue) => {
-          if (tabValue === "overview") {
-            router.push(`/branch/${branchId}/dashboard`)
-          } else {
-            router.push(`/branch/${branchId}/dashboard/${tabValue}`)
-          }
-        }}>
+        <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList className="grid w-full grid-cols-2 lg:grid-cols-7 mb-6 bg-white border border-medical-primary/20">
             {getAvailableTabs().map((tab) => (
               <TabsTrigger
@@ -170,11 +204,11 @@ export default function BranchDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {branchId === "downtown"
+                    {currentBranch.branchId === "BR001"
                       ? "1,234"
-                      : branchId === "uptown"
+                      : currentBranch.branchId === "BR002"
                         ? "856"
-                        : branchId === "suburban"
+                        : currentBranch.branchId === "BR003"
                           ? "567"
                           : "234"}
                   </div>
@@ -189,11 +223,11 @@ export default function BranchDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {branchId === "downtown"
+                    {currentBranch.branchId === "BR001"
                       ? "67"
-                      : branchId === "uptown"
+                      : currentBranch.branchId === "BR002"
                         ? "98"
-                        : branchId === "suburban"
+                        : currentBranch.branchId === "BR003"
                           ? "67"
                           : "45"}
                   </div>
@@ -208,11 +242,11 @@ export default function BranchDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {branchId === "downtown"
+                    {currentBranch.branchId === "BR001"
                       ? "₹28,450"
-                      : branchId === "uptown"
+                      : currentBranch.branchId === "BR002"
                         ? "₹28,450"
-                        : branchId === "suburban"
+                        : currentBranch.branchId === "BR003"
                           ? "₹18,920"
                           : "₹12,340"}
                   </div>
@@ -227,11 +261,11 @@ export default function BranchDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {branchId === "downtown"
+                    {currentBranch.branchId === "BR001"
                       ? "89"
-                      : branchId === "uptown"
+                      : currentBranch.branchId === "BR002"
                         ? "45"
-                        : branchId === "suburban"
+                        : currentBranch.branchId === "BR003"
                           ? "32"
                           : "28"}
                   </div>
@@ -277,7 +311,7 @@ export default function BranchDashboardPage() {
                   <CardDescription>Frequently used functions</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {user.role === "admin" && (
+                  {user.role === "ADMIN" && (
                     <>
                       <Button className="w-full justify-start bg-transparent" variant="outline">
                         View All Branches
@@ -287,7 +321,7 @@ export default function BranchDashboardPage() {
                       </Button>
                     </>
                   )}
-                  {user.role === "opd_staff" && (
+                  {user.role === "OPD_STAFF" && (
                     <>
                       <Button className="w-full justify-start bg-transparent" variant="outline">
                         Register New Patient
@@ -297,7 +331,7 @@ export default function BranchDashboardPage() {
                       </Button>
                     </>
                   )}
-                  {user.role === "manager" && (
+                  {user.role === "BRANCH_MANAGER" && (
                     <>
                       <Button className="w-full justify-start bg-transparent" variant="outline">
                         View Branch Reports
@@ -307,7 +341,7 @@ export default function BranchDashboardPage() {
                       </Button>
                     </>
                   )}
-                  {user.role === "lab_technician" && (
+                  {user.role === "LAB_STAFF" && (
                     <>
                       <Button className="w-full justify-start bg-transparent" variant="outline">
                         Process Samples
@@ -323,15 +357,15 @@ export default function BranchDashboardPage() {
           </TabsContent>
 
           <TabsContent value="opd">
-            <OPDWorkflow selectedBranch={branchId} userRole={user.role} />
+            <OPDWorkflow selectedBranch={currentBranch._id} userRole={user.role} />
           </TabsContent>
 
           <TabsContent value="lab-tech">
-            <LabTechnicianDashboard selectedBranch={branchId} userRole={user.role} />
+            <LabTechnicianDashboard selectedBranch={currentBranch._id} userRole={user.role} />
           </TabsContent>
 
           <TabsContent value="admin">
-            <AdminEmployeeManagement selectedBranch={branchId} />
+            <AdminEmployeeManagement selectedBranch={currentBranch._id} />
           </TabsContent>
 
           <TabsContent value="patients">

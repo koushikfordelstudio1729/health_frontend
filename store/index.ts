@@ -1,11 +1,13 @@
 import { configureStore } from '@reduxjs/toolkit'
 import userManagementReducer from './slices/userManagementSlice'
 import authReducer from './slices/authSlice'
+import branchReducer from './slices/branchSlice'
 
 export const store = configureStore({
   reducer: {
     userManagement: userManagementReducer,
     auth: authReducer,
+    branches: branchReducer,
   },
 })
 

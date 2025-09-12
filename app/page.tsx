@@ -2,26 +2,31 @@
 
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { useDispatch, useSelector } from "react-redux"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { initializeAuth } from "@/store/slices/authSlice"
+import { RootState, AppDispatch } from "@/store"
 
 export default function HomePage() {
   const router = useRouter()
+  const dispatch = useDispatch<AppDispatch>()
+  const { user, isAuthenticated, selectedBranch } = useSelector((state: RootState) => state.auth)
 
   useEffect(() => {
-    const userData = localStorage.getItem("healthcare_user")
-    if (userData) {
-      const user = JSON.parse(userData)
-      const selectedBranch = localStorage.getItem("selected_branch")
-      
-      if (user.canAccessAllBranches && !selectedBranch) {
+    dispatch(initializeAuth())
+  }, [dispatch])
+
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      if (user.role === 'ADMIN' && !selectedBranch) {
         router.push("/branch-selection")
-      } else {
-        const branchToUse = selectedBranch || user.branch
+      } else if (user.branchId) {
+        const branchToUse = selectedBranch || user.branchId
         router.push(`/branch/${branchToUse}/dashboard`)
       }
     }
-  }, [router])
+  }, [user, isAuthenticated, selectedBranch, router])
 
   const handleGetStarted = () => {
     router.push("/login")

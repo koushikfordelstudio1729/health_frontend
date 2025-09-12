@@ -26,6 +26,9 @@ interface EnhancedOPDWorkflowProps {
 }
 
 export function EnhancedOPDWorkflow({ selectedBranch }: EnhancedOPDWorkflowProps) {
+  // Get branch name from localStorage instead of using the ID
+  const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
+  
   const [patients, setPatients] = useState([
     {
       id: "P001",
@@ -166,7 +169,7 @@ export function EnhancedOPDWorkflow({ selectedBranch }: EnhancedOPDWorkflowProps
         </div>
         <div className="flex items-center gap-4">
           <Badge variant="outline" className="text-sm">
-            Branch: {selectedBranch}
+            Branch: {branchName}
           </Badge>
           <Dialog open={isRegisterDialogOpen} onOpenChange={setIsRegisterDialogOpen}>
             <DialogTrigger asChild>

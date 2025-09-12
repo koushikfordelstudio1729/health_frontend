@@ -26,6 +26,9 @@ interface OPDWorkflowProps {
 }
 
 export function OPDWorkflow({ selectedBranch, userRole }: OPDWorkflowProps) {
+  // Get branch name from localStorage instead of using the ID
+  const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
+  
   const [activeTab, setActiveTab] = useState("register")
   const [patients, setPatients] = useState([
     {
@@ -117,7 +120,7 @@ export function OPDWorkflow({ selectedBranch, userRole }: OPDWorkflowProps) {
           <p className="text-muted-foreground">Manage patient registration, consultations, and test orders</p>
         </div>
         <Badge variant="outline" className="text-sm">
-          Branch: {selectedBranch}
+          Branch: {branchName}
         </Badge>
       </div>
 
