@@ -1,29 +1,30 @@
 "use client"
 
-import { useState } from "react"
-import { LoginModal } from "@/components/login-modal"
-import { Dashboard } from "@/components/dashboard"
+import { useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 export default function HomePage() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [showLoginModal, setShowLoginModal] = useState(false)
-  const [user, setUser] = useState<any>(null)
+  const router = useRouter()
 
-  const handleLogin = (userData: any) => {
-    setUser(userData)
-    setIsLoggedIn(true)
-    setShowLoginModal(false)
-  }
+  useEffect(() => {
+    const userData = localStorage.getItem("healthcare_user")
+    if (userData) {
+      const user = JSON.parse(userData)
+      const selectedBranch = localStorage.getItem("selected_branch")
+      
+      if (user.canAccessAllBranches && !selectedBranch) {
+        router.push("/branch-selection")
+      } else {
+        const branchToUse = selectedBranch || user.branch
+        router.push(`/branch/${branchToUse}/dashboard`)
+      }
+    }
+  }, [router])
 
-  const handleLogout = () => {
-    setUser(null)
-    setIsLoggedIn(false)
-  }
-
-  if (isLoggedIn) {
-    return <Dashboard user={user} onLogout={handleLogout} />
+  const handleGetStarted = () => {
+    router.push("/login")
   }
 
   return (
@@ -37,7 +38,7 @@ export default function HomePage() {
             </div>
             <h1 className="text-xl font-bold text-foreground">HealthCare Pro</h1>
           </div>
-          <Button onClick={() => setShowLoginModal(true)} className="bg-primary hover:bg-primary/90">
+          <Button onClick={handleGetStarted} className="bg-primary hover:bg-primary/90">
             Sign In
           </Button>
         </div>
@@ -55,7 +56,7 @@ export default function HomePage() {
           </p>
           <Button
             size="lg"
-            onClick={() => setShowLoginModal(true)}
+            onClick={handleGetStarted}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             Get Started
@@ -140,7 +141,6 @@ export default function HomePage() {
         </div>
       </main>
 
-      <LoginModal isOpen={showLoginModal} onClose={() => setShowLoginModal(false)} onLogin={handleLogin} />
     </div>
   )
 }
