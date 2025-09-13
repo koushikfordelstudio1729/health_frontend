@@ -164,7 +164,7 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
     try {
       console.log('Fetching doctors for branch:', selectedBranch)
       setDoctorsLoading(true)
-      const response = await api.get(`/api/opd/branches/${selectedBranch}/doctors`)
+      const response = await api.get(`/api/admin/doctors?branchId=${selectedBranch}`)
       console.log('Doctors fetch response:', response.data)
       if (response.data.success) {
         console.log('Branch doctors from API:', response.data.data)
