@@ -384,7 +384,7 @@ export default function BranchDashboardTabPage() {
           </TabsContent>
 
           <TabsContent value="payments">
-            <PaymentManagement user={user} />
+            <PaymentManagement user={user} selectedBranch={currentBranch._id} />
           </TabsContent>
 
           <TabsContent value="inventory">

@@ -398,7 +398,7 @@ export default function DashboardPage() {
           </TabsContent>
 
           <TabsContent value="payments">
-            <PaymentManagement user={user} />
+            <PaymentManagement user={user} selectedBranch={selectedBranch || user?.branchId} />
           </TabsContent>
 
           <TabsContent value="inventory">

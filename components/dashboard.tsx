@@ -384,7 +384,7 @@ export function Dashboard({ user, onLogout }: DashboardProps) {
           </TabsContent>
 
           <TabsContent value="payments">
-            <PaymentManagement user={user} />
+            <PaymentManagement user={user} selectedBranch={selectedBranch || user?.branchId} />
           </TabsContent>
 
           <TabsContent value="inventory">

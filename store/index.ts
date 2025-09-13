@@ -8,6 +8,7 @@ import commissionReducer from './slices/commissionSlice'
 import inventoryReducer from './slices/inventorySlice'
 import employeeReducer from './slices/employeeSlice'
 import testReducer from './slices/testSlice'
+import paymentAnalyticsReducer from './slices/paymentAnalyticsSlice'
 
 export const store = configureStore({
   reducer: {
@@ -20,6 +21,7 @@ export const store = configureStore({
     inventory: inventoryReducer,
     employees: employeeReducer,
     tests: testReducer,
+    paymentAnalytics: paymentAnalyticsReducer,
   },
 })
 
