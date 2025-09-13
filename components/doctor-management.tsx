@@ -4,7 +4,14 @@ import { useState, useEffect } from "react"
 import { useSelector, useDispatch } from 'react-redux'
 import { RootState, AppDispatch } from '@/store'
 import { getAllBranchesAsync } from '@/store/slices/branchSlice'
-import { api } from "@/services/api"
+import { 
+  getAllDoctorsAsync, 
+  createDoctorAsync, 
+  updateDoctorAsync, 
+  toggleDoctorStatusAsync,
+  addBranchNamesToAllDoctors,
+  clearError
+} from '@/store/slices/doctorSlice'
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -20,32 +27,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
-
-interface Doctor {
-  _id: string
-  doctorId: string
-  name: string
-  specialization: string
-  contact: string
-  email: string
-  consultationFee: number
-  commissionRate: number
-  availableBranches: string[]
-  isActive: boolean
-  createdAt: string
-  updatedAt: string
-  branchNames?: string[]
-}
-
-interface CreateDoctorPayload {
-  name: string
-  specialization: string
-  contact: string
-  email: string
-  consultationFee: number
-  commissionRate: number
-  availableBranches: string[]
-}
+import { Doctor } from '@/services/doctorService'
 
 
 interface DoctorManagementProps {
@@ -57,9 +39,17 @@ export function DoctorManagement({}: DoctorManagementProps) {
   const dispatch = useDispatch<AppDispatch>()
   const { branches } = useSelector((state: RootState) => state.branches)
   const { selectedBranch } = useSelector((state: RootState) => state.auth)
-  const [doctors, setDoctors] = useState<Doctor[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { doctors, isLoading, error } = useSelector((state: RootState) => state.doctors)
+
+  // Debug logging
+  console.log('Doctor Management Debug:', {
+    selectedBranch,
+    doctorsCount: doctors?.length || 0,
+    doctors: doctors,
+    isLoading,
+    error,
+    branchesCount: branches?.length || 0
+  })
 
   const [newDoctor, setNewDoctor] = useState({
     name: "",
@@ -86,43 +76,25 @@ export function DoctorManagement({}: DoctorManagementProps) {
   const [editDoctor, setEditDoctor] = useState<Doctor | null>(null)
 
   useEffect(() => {
-    // Fetch branches and load doctors
+    // Fetch branches first
     if (branches.length === 0) {
       dispatch(getAllBranchesAsync())
     }
-    if (selectedBranch) {
-      loadDoctors()
-    }
-  }, [selectedBranch, dispatch, branches.length])
+  }, [dispatch, branches.length])
 
-  const loadDoctors = async () => {
-    if (!selectedBranch) return
-    
-    try {
-      console.log('Loading doctors for branch:', selectedBranch)
-      setLoading(true)
-      setError(null)
-      const response = await api.get(`/api/admin/doctors?branchId=${selectedBranch}`)
-      console.log('Doctors response:', response.data)
-      
-      if (response.data.success) {
-        // Map branch IDs to branch names
-        const doctorsWithBranchNames = response.data.data.map((doctor: Doctor) => ({
-          ...doctor,
-          branchNames: doctor.availableBranches.map(branchId => {
-            const branch = branches.find(b => b._id === branchId)
-            return branch ? branch.name : branchId
-          })
-        }))
-        setDoctors(doctorsWithBranchNames)
-      }
-    } catch (err: any) {
-      console.error('Error loading doctors:', err)
-      setError(err.response?.data?.message || 'Failed to load doctors')
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    // Load doctors when branch is selected
+    if (selectedBranch) {
+      dispatch(getAllDoctorsAsync(selectedBranch))
     }
-  }
+  }, [selectedBranch, dispatch])
+
+  useEffect(() => {
+    // Add branch names to doctors when both doctors and branches are available
+    if (doctors.length > 0 && branches.length > 0) {
+      dispatch(addBranchNamesToAllDoctors({ branches }))
+    }
+  }, [doctors.length, branches.length, dispatch])
 
   const departments = ["Cardiology", "Pediatrics", "Orthopedics", "Neurology", "Oncology", "Emergency", "Surgery"]
   const specializations = [
@@ -140,44 +112,32 @@ export function DoctorManagement({}: DoctorManagementProps) {
 
   const handleAddDoctor = async () => {
     if (!selectedBranch) {
-      setError('No branch selected. Please contact administrator.')
+      dispatch(clearError())
+      // Set error in state - we'll need to handle this in the slice
       return
     }
     
     try {
-      const payload: CreateDoctorPayload = {
+      const doctorData = {
         ...newDoctor,
         availableBranches: [selectedBranch]
       }
       
-      const response = await api.post('/api/admin/doctors', payload)
-      console.log('Doctor created:', response.data)
+      await dispatch(createDoctorAsync(doctorData)).unwrap()
       
-      if (response.data.success) {
-        // Add branch names to the created doctor
-        const doctorWithBranchNames = {
-          ...response.data.data,
-          branchNames: response.data.data.availableBranches.map((branchId: string) => {
-            const branch = branches.find(b => b._id === branchId)
-            return branch ? branch.name : branchId
-          })
-        }
-        
-        setDoctors([...doctors, doctorWithBranchNames])
-        setNewDoctor({
-          name: "",
-          specialization: "",
-          contact: "",
-          email: "",
-          consultationFee: 0,
-          commissionRate: 0,
-          availableBranches: [],
-        })
-        setIsAddingDoctor(false)
-      }
+      // Reset form on success
+      setNewDoctor({
+        name: "",
+        specialization: "",
+        contact: "",
+        email: "",
+        consultationFee: 0,
+        commissionRate: 0,
+        availableBranches: [],
+      })
+      setIsAddingDoctor(false)
     } catch (err: any) {
       console.error('Error creating doctor:', err)
-      setError(err.response?.data?.message || 'Failed to create doctor')
     }
   }
 
@@ -186,7 +146,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
     if (!doctor) return
 
     try {
-      const response = await api.put(`/api/admin/doctors/${doctorId}`, {
+      const doctorData = {
         name: doctor.name,
         specialization: doctor.specialization,
         contact: doctor.contact,
@@ -195,25 +155,25 @@ export function DoctorManagement({}: DoctorManagementProps) {
         commissionRate: doctor.commissionRate,
         availableBranches: doctor.availableBranches,
         isActive: !doctor.isActive
-      })
-      
-      if (response.data.success) {
-        setDoctors(doctors.map(d => d._id === doctorId ? { ...d, isActive: !d.isActive } : d))
       }
+      
+      await dispatch(toggleDoctorStatusAsync({ 
+        doctorId, 
+        doctorData 
+      })).unwrap()
     } catch (err: any) {
-      console.error('Error updating doctor:', err)
-      setError(err.response?.data?.message || 'Failed to update doctor availability')
+      console.error('Error updating doctor availability:', err)
     }
   }
 
   const updateDoctorStatus = async (doctorId: string, newStatus: string) => {
     const doctor = doctors.find(d => d._id === doctorId)
     if (!doctor) return
-
+    
     const newIsActive = newStatus === "Active"
     
     try {
-      const response = await api.put(`/api/admin/doctors/${doctorId}`, {
+      const doctorData = {
         name: doctor.name,
         specialization: doctor.specialization,
         contact: doctor.contact,
@@ -222,14 +182,14 @@ export function DoctorManagement({}: DoctorManagementProps) {
         commissionRate: doctor.commissionRate,
         availableBranches: doctor.availableBranches,
         isActive: newIsActive
-      })
-      
-      if (response.data.success) {
-        setDoctors(doctors.map((d) => (d._id === doctorId ? { ...d, isActive: newIsActive } : d)))
       }
+      
+      await dispatch(toggleDoctorStatusAsync({ 
+        doctorId, 
+        doctorData 
+      })).unwrap()
     } catch (err: any) {
       console.error('Error updating doctor status:', err)
-      setError(err.response?.data?.message || 'Failed to update doctor status')
     }
   }
 
@@ -254,7 +214,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
     if (!editDoctor || !selectedDoctor) return
 
     try {
-      const response = await api.put(`/api/admin/doctors/${selectedDoctor._id}`, {
+      const doctorData = {
         name: editDoctor.name,
         specialization: editDoctor.specialization,
         contact: editDoctor.contact,
@@ -263,30 +223,23 @@ export function DoctorManagement({}: DoctorManagementProps) {
         commissionRate: editDoctor.commissionRate,
         availableBranches: editDoctor.availableBranches,
         isActive: editDoctor.isActive
-      })
-      
-      if (response.data.success) {
-        // Update the doctor in the list with branch names
-        const updatedDoctorWithBranchNames = {
-          ...response.data.data,
-          branchNames: response.data.data.availableBranches.map((branchId: string) => {
-            const branch = branches.find(b => b._id === branchId)
-            return branch ? branch.name : branchId
-          })
-        }
-        
-        setDoctors(doctors.map(d => d._id === selectedDoctor._id ? updatedDoctorWithBranchNames : d))
-        setIsEditDetailsOpen(false)
-        setSelectedDoctor(null)
-        setEditDoctor(null)
       }
+      
+      await dispatch(updateDoctorAsync({ 
+        doctorId: selectedDoctor._id, 
+        doctorData 
+      })).unwrap()
+      
+      // Close dialogs and reset state
+      setIsEditDetailsOpen(false)
+      setSelectedDoctor(null)
+      setEditDoctor(null)
     } catch (err: any) {
       console.error('Error updating doctor:', err)
-      setError(err.response?.data?.message || 'Failed to update doctor')
     }
   }
 
-  const filteredDoctors = doctors.filter((doctor) => {
+  const filteredDoctors = (doctors || []).filter((doctor) => {
     const matchesSearch =
       doctor.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       doctor.doctorId.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -296,6 +249,15 @@ export function DoctorManagement({}: DoctorManagementProps) {
     const matchesStatus = filterStatus === "all" || (doctor.isActive ? "Active" : "Inactive") === filterStatus
 
     return matchesSearch && matchesDepartment && matchesStatus
+  })
+
+  console.log('Filtered Doctors Debug:', {
+    filteredCount: filteredDoctors.length,
+    totalDoctors: doctors.length,
+    searchTerm,
+    filterDepartment,
+    filterStatus,
+    filteredDoctors: filteredDoctors
   })
 
   const getStatusColor = (status: string) => {
@@ -463,7 +425,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
             <span className="text-2xl">👨‍⚕️</span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{doctors.length}</div>
+            <div className="text-2xl font-bold">{(doctors || []).length}</div>
             <p className="text-xs text-muted-foreground">Registered providers</p>
           </CardContent>
         </Card>
@@ -474,7 +436,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
             <span className="text-2xl">✅</span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{doctors.filter((d) => d.isActive).length}</div>
+            <div className="text-2xl font-bold">{(doctors || []).filter((d) => d.isActive).length}</div>
             <p className="text-xs text-muted-foreground">Currently available</p>
           </CardContent>
         </Card>
@@ -485,7 +447,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
             <span className="text-2xl">🟢</span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{doctors.filter((d) => d.isActive).length}</div>
+            <div className="text-2xl font-bold">{(doctors || []).filter((d) => d.isActive).length}</div>
             <p className="text-xs text-muted-foreground">Active doctors</p>
           </CardContent>
         </Card>
@@ -496,14 +458,15 @@ export function DoctorManagement({}: DoctorManagementProps) {
             <span className="text-2xl">🏥</span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{new Set(doctors.map((d) => d.specialization)).size}</div>
+            <div className="text-2xl font-bold">{new Set((doctors || []).map((d) => d.specialization)).size}</div>
             <p className="text-xs text-muted-foreground">Different specializations</p>
           </CardContent>
         </Card>
       </div>
+      
 
       {/* Loading and Error States */}
-      {loading && (
+      {isLoading && (
         <Card>
           <CardContent className="text-center py-8">
             <p className="text-muted-foreground">Loading doctors...</p>
@@ -515,7 +478,10 @@ export function DoctorManagement({}: DoctorManagementProps) {
         <Card>
           <CardContent className="text-center py-8">
             <p className="text-red-500">{error}</p>
-            <Button onClick={loadDoctors} className="mt-2">
+            <Button 
+              onClick={() => selectedBranch && dispatch(getAllDoctorsAsync(selectedBranch))} 
+              className="mt-2"
+            >
               Retry
             </Button>
           </CardContent>
@@ -523,7 +489,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
       )}
 
       {/* Doctors List */}
-      {!loading && !error && (
+      {!isLoading && !error && (
         <div className="grid gap-4">
           {filteredDoctors.map((doctor) => (
             <Card key={doctor._id}>
@@ -601,7 +567,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
         </div>
       )}
 
-      {!loading && !error && filteredDoctors.length === 0 && (
+      {!isLoading && !error && filteredDoctors.length === 0 && (
         <Card>
           <CardContent className="text-center py-8">
             <p className="text-muted-foreground">No doctors found matching your search criteria.</p>
