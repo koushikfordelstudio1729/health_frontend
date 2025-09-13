@@ -47,15 +47,22 @@ export default function BranchSelectionPage() {
     }
 
     if (user) {
-      // For admin users, fetch all branches
+      // For admin users, fetch all branches only if not already loaded
       // For non-admin users, fetch only their specific branch
       if (user.role === 'ADMIN') {
-        dispatch(getAllBranchesAsync())
+        // Only fetch if branches are not loaded and not currently loading
+        if (branches.length === 0 && !isLoading) {
+          dispatch(getAllBranchesAsync())
+        }
       } else if (user.branchId) {
-        dispatch(getBranchByIdAsync(user.branchId))
+        // For non-admin users, only fetch their branch if not already in the branches array
+        const userBranchExists = branches.some(branch => branch._id === user.branchId)
+        if (!userBranchExists && !isLoading) {
+          dispatch(getBranchByIdAsync(user.branchId))
+        }
       }
     }
-  }, [user, isAuthenticated, router, dispatch])
+  }, [user, isAuthenticated, router, dispatch, branches.length, isLoading])
 
   // Handle non-admin redirect after branches are loaded
   useEffect(() => {

@@ -52,16 +52,29 @@ export default function BranchDashboardPage() {
     }
 
     if (user) {
-      console.log('User found, fetching branches to resolve branch name')
-      // For admin users, fetch all branches
+      console.log('User found, checking if branches need to be fetched')
+      // For admin users, fetch all branches only if not already loaded
       // For non-admin users, fetch only their specific branch
       if (user.role === 'ADMIN') {
-        dispatch(getAllBranchesAsync())
+        // Only fetch if branches are not loaded and not currently loading
+        if (branches.length === 0) {
+          console.log('Fetching all branches for admin user')
+          dispatch(getAllBranchesAsync())
+        } else {
+          console.log('Branches already loaded, skipping fetch')
+        }
       } else if (user.branchId) {
-        dispatch(getBranchByIdAsync(user.branchId))
+        // For non-admin users, only fetch their branch if not already in the branches array
+        const userBranchExists = branches.some(branch => branch._id === user.branchId)
+        if (!userBranchExists) {
+          console.log('Fetching user branch')
+          dispatch(getBranchByIdAsync(user.branchId))
+        } else {
+          console.log('User branch already loaded')
+        }
       }
     }
-  }, [user, isAuthenticated, router, dispatch])
+  }, [user, isAuthenticated, router, dispatch, branches.length])
 
   // Convert branch name back from slug to find the actual branch
   useEffect(() => {

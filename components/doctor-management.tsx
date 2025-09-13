@@ -37,19 +37,10 @@ interface DoctorManagementProps {
 
 export function DoctorManagement({}: DoctorManagementProps) {
   const dispatch = useDispatch<AppDispatch>()
-  const { branches } = useSelector((state: RootState) => state.branches)
+  const { branches, isLoading: branchesLoading } = useSelector((state: RootState) => state.branches)
   const { selectedBranch } = useSelector((state: RootState) => state.auth)
   const { doctors, isLoading, error } = useSelector((state: RootState) => state.doctors)
 
-  // Debug logging
-  console.log('Doctor Management Debug:', {
-    selectedBranch,
-    doctorsCount: doctors?.length || 0,
-    doctors: doctors,
-    isLoading,
-    error,
-    branchesCount: branches?.length || 0
-  })
 
   const [newDoctor, setNewDoctor] = useState({
     name: "",
@@ -75,31 +66,45 @@ export function DoctorManagement({}: DoctorManagementProps) {
   // Edit doctor form state
   const [editDoctor, setEditDoctor] = useState<Doctor | null>(null)
   
-  // Track which branch we've loaded doctors for to prevent duplicate calls
+  // Cache to prevent duplicate API calls - tracks the last branch we loaded doctors for
   const loadedBranchRef = useRef<string | null>(null)
 
+  // Single useEffect to handle all doctor management data loading
   useEffect(() => {
-    // Fetch branches first
-    if (branches.length === 0) {
-      dispatch(getAllBranchesAsync())
-    }
-  }, [dispatch, branches.length])
+    const loadData = async () => {
+      console.log('Doctor Management - Data loading check:', {
+        hasBranches: branches.length > 0,
+        selectedBranch,
+        hasDoctors: doctors.length > 0,
+        isLoading,
+        branchesLoading,
+        loadedBranch: loadedBranchRef.current
+      })
 
-  useEffect(() => {
-    // Load doctors when branch is selected, but only if we haven't already loaded for this branch
-    if (selectedBranch && selectedBranch !== loadedBranchRef.current && !isLoading) {
-      console.log('Loading doctors for branch:', selectedBranch)
-      loadedBranchRef.current = selectedBranch
-      dispatch(getAllDoctorsAsync(selectedBranch))
-    }
-  }, [selectedBranch, dispatch, isLoading])
+      // Step 1: Fetch branches if not loaded and not currently loading
+      if (branches.length === 0 && !branchesLoading) {
+        console.log('Fetching branches...')
+        dispatch(getAllBranchesAsync())
+        return // Wait for branches to load before proceeding
+      }
 
-  useEffect(() => {
-    // Add branch names to doctors when both doctors and branches are available
-    if (doctors.length > 0 && branches.length > 0) {
-      dispatch(addBranchNamesToAllDoctors({ branches }))
+      // Step 2: Load doctors for selected branch (if not already loaded)
+      if (selectedBranch && selectedBranch !== loadedBranchRef.current && !isLoading) {
+        console.log('Loading doctors for branch:', selectedBranch)
+        loadedBranchRef.current = selectedBranch
+        dispatch(getAllDoctorsAsync(selectedBranch))
+        return // Wait for doctors to load before proceeding
+      }
+
+      // Step 3: Add branch names to doctors (after both are available)
+      if (doctors.length > 0 && branches.length > 0) {
+        console.log('Adding branch names to doctors...')
+        dispatch(addBranchNamesToAllDoctors({ branches }))
+      }
     }
-  }, [doctors.length, branches.length, dispatch])
+
+    loadData()
+  }, [selectedBranch, branches.length, doctors.length, isLoading, dispatch])
 
   const departments = ["Cardiology", "Pediatrics", "Orthopedics", "Neurology", "Oncology", "Emergency", "Surgery"]
   const specializations = [
@@ -265,14 +270,6 @@ export function DoctorManagement({}: DoctorManagementProps) {
     return matchesSearch && matchesDepartment && matchesStatus
   })
 
-  console.log('Filtered Doctors Debug:', {
-    filteredCount: filteredDoctors.length,
-    totalDoctors: doctors.length,
-    searchTerm,
-    filterDepartment,
-    filterStatus,
-    filteredDoctors: filteredDoctors
-  })
 
   const getStatusColor = (status: string) => {
     switch (status) {
