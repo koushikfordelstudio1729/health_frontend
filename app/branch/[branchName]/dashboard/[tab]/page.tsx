@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { PatientManagement } from "@/components/patient-management"
+// import { PatientManagement } from "@/components/patient-management"
 import { DoctorManagement } from "@/components/doctor-management"
 import { PaymentManagement } from "@/components/payment-management"
 import { InventoryManagement } from "@/components/inventory-management"
@@ -97,7 +97,7 @@ export default function BranchDashboardTabPage() {
       { id: "opd", label: "OPD Management", roles: ["ADMIN", "OPD_STAFF", "BRANCH_MANAGER"] },
       { id: "lab-tech", label: "Lab Tests", roles: ["ADMIN", "LAB_STAFF"] },
       { id: "admin", label: "Admin Panel", roles: ["ADMIN"] },
-      { id: "patients", label: "All Patients", roles: ["ADMIN", "BRANCH_MANAGER"] },
+      // { id: "patients", label: "All Patients", roles: ["ADMIN", "BRANCH_MANAGER"] },
       { id: "doctors", label: "Doctors", roles: ["ADMIN", "BRANCH_MANAGER"] },
       { id: "payments", label: "Payments", roles: ["ADMIN", "BRANCH_MANAGER"] },
       { id: "inventory", label: "Inventory", roles: ["ADMIN", "BRANCH_MANAGER"] },
@@ -181,14 +181,14 @@ export default function BranchDashboardTabPage() {
       </header>
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 py-6">
+      <main className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
         <Tabs value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="grid w-full grid-cols-2 lg:grid-cols-8 mb-6 bg-white border border-medical-primary/20">
+          <TabsList className="flex w-full flex-wrap gap-1 mb-6 bg-white border border-medical-primary/20">
             {getAvailableTabs().map((tab) => (
               <TabsTrigger
                 key={tab.id}
                 value={tab.id}
-                className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground flex-1"
               >
                 {tab.label}
               </TabsTrigger>
@@ -368,9 +368,9 @@ export default function BranchDashboardTabPage() {
             <AdminEmployeeManagement selectedBranch={currentBranch._id} />
           </TabsContent>
 
-          <TabsContent value="patients">
+          {/* <TabsContent value="patients">
             <PatientManagement user={user} />
-          </TabsContent>
+          </TabsContent> */}
 
           <TabsContent value="doctors">
             <DoctorManagement user={user} />

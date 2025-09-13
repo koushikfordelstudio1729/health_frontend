@@ -14,6 +14,7 @@ import { InventoryManagement } from "@/components/inventory-management"
 import { OPDWorkflow } from "@/components/opd-workflow"
 import { LabTechnicianDashboard } from "@/components/lab-technician-dashboard"
 import { AdminEmployeeManagement } from "@/components/admin-employee-management"
+import { ReportsDashboard } from "@/components/reports-dashboard"
 import { logoutAsync, setSelectedBranch, initializeAuth } from "@/store/slices/authSlice"
 import { getAllBranchesAsync, getBranchByIdAsync } from "@/store/slices/branchSlice"
 import { RootState, AppDispatch } from "@/store"
@@ -30,6 +31,7 @@ export default function BranchDashboardPage() {
   const [currentBranch, setCurrentBranch] = useState<any>(null)
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
+  const [showReports, setShowReports] = useState(false)
 
   console.log('Dashboard page loaded for branchName:', branchName)
   console.log('User:', user)
@@ -176,6 +178,14 @@ export default function BranchDashboardPage() {
   const handleSwitchBranch = () => {
     dispatch(setSelectedBranch(null))
     router.push("/branch-selection")
+  }
+
+  const handleViewAllBranches = () => {
+    router.push("/branch-selection")
+  }
+
+  const handleGenerateReports = () => {
+    setShowReports(true)
   }
 
   const refreshDashboard = async () => {
@@ -377,10 +387,18 @@ export default function BranchDashboardPage() {
                 <CardContent className="space-y-3">
                   {user.role === "ADMIN" && (
                     <>
-                      <Button className="w-full justify-start bg-transparent" variant="outline">
+                      <Button 
+                        className="w-full justify-start bg-transparent" 
+                        variant="outline"
+                        onClick={handleViewAllBranches}
+                      >
                         View All Branches
                       </Button>
-                      <Button className="w-full justify-start bg-transparent" variant="outline">
+                      <Button 
+                        className="w-full justify-start bg-transparent" 
+                        variant="outline"
+                        onClick={handleGenerateReports}
+                      >
                         Generate Reports
                       </Button>
                     </>
@@ -449,6 +467,15 @@ export default function BranchDashboardPage() {
           </TabsContent>
         </Tabs>
       </main>
+
+      {/* Reports Modal */}
+      {showReports && (
+        <ReportsDashboard 
+          currentBranch={currentBranch}
+          user={user}
+          onClose={() => setShowReports(false)}
+        />
+      )}
     </div>
   )
 }
