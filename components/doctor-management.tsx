@@ -99,6 +99,9 @@ export function DoctorManagement({}: DoctorManagementProps) {
   const [commissionFilter, setCommissionFilter] = useState<'ALL' | 'PAID' | 'PENDING'>('ALL')
   const [selectedCommissions, setSelectedCommissions] = useState<string[]>([])
   
+  // Track errors for specific doctors
+  const [doctorErrors, setDoctorErrors] = useState<Record<string, string>>({})
+  
   // Cache to prevent duplicate API calls - tracks the last branch we loaded doctors for
   const loadedBranchRef = useRef<string | null>(null)
 
@@ -136,7 +139,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
         
         // Step 4: Fetch commission reports for all doctors
         console.log('Fetching commission reports for all doctors...')
-        dispatch(getCommissionReportsAsync({ branchId: selectedBranch }))
+        dispatch(getCommissionReportsAsync({ branchId: selectedBranch || undefined }))
       }
     }
 
@@ -193,6 +196,13 @@ export function DoctorManagement({}: DoctorManagementProps) {
     if (!doctor) return
 
     try {
+      // Clear any existing error for this doctor and global error
+      setDoctorErrors(prev => ({
+        ...prev,
+        [doctorId]: ''
+      }))
+      dispatch(clearError())
+      
       const doctorData = {
         name: doctor.name,
         specialization: doctor.specialization,
@@ -210,6 +220,38 @@ export function DoctorManagement({}: DoctorManagementProps) {
       })).unwrap()
     } catch (err: any) {
       console.error('Error updating doctor availability:', err)
+      
+      // Extract the exact API error message from different possible structures
+      let errorMessage = 'Failed to update doctor availability'
+      
+      if (err.response?.data?.message) {
+        // Direct axios response
+        errorMessage = err.response.data.message
+      } else if (err.data?.message) {
+        // Redux unwrapped error
+        errorMessage = err.data.message
+      } else if (err.message) {
+        // Standard error message
+        errorMessage = err.message
+      } else if (typeof err === 'string') {
+        // String error
+        errorMessage = err
+      }
+      
+      console.log('Full error object:', err)
+      console.log('Extracted error message:', errorMessage)
+      setDoctorErrors(prev => ({
+        ...prev,
+        [doctorId]: errorMessage
+      }))
+      
+      // Clear the error after 10 seconds
+      setTimeout(() => {
+        setDoctorErrors(prev => ({
+          ...prev,
+          [doctorId]: ''
+        }))
+      }, 10000)
     }
   }
 
@@ -220,6 +262,13 @@ export function DoctorManagement({}: DoctorManagementProps) {
     const newIsActive = newStatus === "Active"
     
     try {
+      // Clear any existing error for this doctor and global error
+      setDoctorErrors(prev => ({
+        ...prev,
+        [doctorId]: ''
+      }))
+      dispatch(clearError())
+      
       const doctorData = {
         name: doctor.name,
         specialization: doctor.specialization,
@@ -237,6 +286,38 @@ export function DoctorManagement({}: DoctorManagementProps) {
       })).unwrap()
     } catch (err: any) {
       console.error('Error updating doctor status:', err)
+      
+      // Extract the exact API error message from different possible structures
+      let errorMessage = 'Failed to update doctor status'
+      
+      if (err.response?.data?.message) {
+        // Direct axios response
+        errorMessage = err.response.data.message
+      } else if (err.data?.message) {
+        // Redux unwrapped error
+        errorMessage = err.data.message
+      } else if (err.message) {
+        // Standard error message
+        errorMessage = err.message
+      } else if (typeof err === 'string') {
+        // String error
+        errorMessage = err
+      }
+      
+      console.log('Full error object:', err)
+      console.log('Extracted error message:', errorMessage)
+      setDoctorErrors(prev => ({
+        ...prev,
+        [doctorId]: errorMessage
+      }))
+      
+      // Clear the error after 10 seconds
+      setTimeout(() => {
+        setDoctorErrors(prev => ({
+          ...prev,
+          [doctorId]: ''
+        }))
+      }, 10000)
     }
   }
 
@@ -323,7 +404,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
       }
       // Refresh commission reports to update indicators
       if (selectedBranch) {
-        dispatch(getCommissionReportsAsync({ branchId: selectedBranch }))
+        dispatch(getCommissionReportsAsync({ branchId: selectedBranch || undefined }))
       }
     } catch (error) {
       console.error('Error paying commission:', error)
@@ -347,7 +428,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
       }
       // Refresh commission reports to update indicators
       if (selectedBranch) {
-        dispatch(getCommissionReportsAsync({ branchId: selectedBranch }))
+        dispatch(getCommissionReportsAsync({ branchId: selectedBranch || undefined }))
       }
     } catch (error) {
       console.error('Error bulk paying commissions:', error)
@@ -614,7 +695,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
         </Card>
       )}
 
-      {error && (
+      {error && !doctors.length && (
         <Card>
           <CardContent className="text-center py-8">
             <p className="text-red-500">{error}</p>
@@ -629,7 +710,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
       )}
 
       {/* Doctors List */}
-      {!isLoading && !error && (
+      {!isLoading && (doctors.length > 0 || !error) && (
         <div className="grid gap-4">
           {filteredDoctors.map((doctor) => (
             <Card key={doctor._id}>
@@ -690,8 +771,8 @@ export function DoctorManagement({}: DoctorManagementProps) {
                   </Button>
                   {(() => {
                     const commissionData = getDoctorCommissionData(doctor._id)
-                    const hasPending = commissionData?.pendingAmount > 0
-                    const hasCommissions = commissionData?.totalCommissions > 0
+                    const hasPending = (commissionData?.pendingAmount ?? 0) > 0
+                    const hasCommissions = (commissionData?.totalCommissions ?? 0) > 0
                     
                     // Simple button for no commissions
                     if (!hasPending && !hasCommissions) {
@@ -748,8 +829,8 @@ export function DoctorManagement({}: DoctorManagementProps) {
                               }`}
                             >
                               {hasPending ? 
-                                `₹${commissionData.pendingAmount.toLocaleString()}` :
-                                commissionData.totalCommissions
+                                `₹${commissionData?.pendingAmount?.toLocaleString() ?? '0'}` :
+                                commissionData?.totalCommissions ?? 0
                               }
                             </Badge>
                           </div>
@@ -775,6 +856,31 @@ export function DoctorManagement({}: DoctorManagementProps) {
                     View Details
                   </Button> */}
                 </div>
+                
+                {/* Error message for this specific doctor */}
+                {doctorErrors[doctor._id] && (
+                  <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-md">
+                    <div className="flex items-start">
+                      <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 mr-2 flex-shrink-0" />
+                      <div className="flex-1">
+                        <p className="text-sm text-red-800 font-medium">
+                          Action Failed
+                        </p>
+                        <p className="text-sm text-red-700 mt-1">
+                          {doctorErrors[doctor._id]}
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setDoctorErrors(prev => ({ ...prev, [doctor._id]: '' }))}
+                          className="mt-2 h-7 px-2 text-xs"
+                        >
+                          Dismiss
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}
