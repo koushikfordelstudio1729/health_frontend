@@ -283,18 +283,10 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
       dispatch(fetchInventoryItemsAsync(params))
     }
 
-    // Load alerts and report (alerts only for admin users)
+    // Load reports only (alerts functionality removed)
     if (selectedBranch) {
-      // Load branch-specific alerts and report when branch is selected
-      if (isAdmin()) {
-        dispatch(fetchStockAlertsByBranchAsync(selectedBranch))
-      }
       dispatch(fetchInventoryReportByBranchAsync({ branchId: selectedBranch }))
     } else {
-      // Load general alerts and report when no specific branch is selected
-      if (isAdmin()) {
-        dispatch(fetchStockAlertsAsync())
-      }
       dispatch(fetchInventoryReportAsync())
     }
 
@@ -509,15 +501,6 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
           <p className="text-muted-foreground">Manage medical supplies, equipment, and stock levels</p>
         </div>
         <div className="flex gap-2">
-          {isAdmin() && (
-            <Button 
-              variant="outline" 
-              onClick={handleSendAlerts}
-              disabled={isSendingAlerts}
-            >
-              {isSendingAlerts ? 'Sending...' : 'Send Alerts'}
-            </Button>
-          )}
           
           <Dialog open={isAddingItemDialog} onOpenChange={setIsAddingItemDialog}>
             <DialogTrigger asChild>
@@ -658,7 +641,6 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         <TabsList>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
           <TabsTrigger value="reports">Reports</TabsTrigger>
-          {alerts && isAdmin() && <TabsTrigger value="alerts">Alerts</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="inventory" className="space-y-4">
@@ -840,95 +822,6 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         </TabsContent>
 
 
-        {alerts && isAdmin() && (
-          <TabsContent value="alerts" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Alert Summary</CardTitle>
-                <CardDescription>Current inventory alerts overview</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold">{alerts.summary.totalAlerts}</div>
-                    <p className="text-xs text-muted-foreground">Total Alerts</p>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-destructive">{alerts.summary.criticalAlerts}</div>
-                    <p className="text-xs text-muted-foreground">Critical</p>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-secondary">{alerts.summary.warningAlerts}</div>
-                    <p className="text-xs text-muted-foreground">Warning</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {alerts.alerts.lowStock.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Low Stock Items</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {alerts.alerts.lowStock.map((alert, index) => (
-                      <div key={index} className="flex items-center justify-between p-2 border rounded">
-                        <div>
-                          <p className="font-medium">{alert.itemName}</p>
-                          <p className="text-sm text-muted-foreground">{alert.message}</p>
-                        </div>
-                        <Badge variant="secondary">{alert.quantity} remaining</Badge>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {alerts.alerts.expiring.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Expiring Items</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {alerts.alerts.expiring.map((alert, index) => (
-                      <div key={index} className="flex items-center justify-between p-2 border rounded">
-                        <div>
-                          <p className="font-medium">{alert.itemName}</p>
-                          <p className="text-sm text-muted-foreground">{alert.message}</p>
-                        </div>
-                        <Badge variant="secondary">{alert.daysToExpiry} days</Badge>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {alerts.alerts.expired.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Expired Items</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {alerts.alerts.expired.map((alert, index) => (
-                      <div key={index} className="flex items-center justify-between p-2 border rounded">
-                        <div>
-                          <p className="font-medium">{alert.itemName}</p>
-                          <p className="text-sm text-muted-foreground">{alert.message}</p>
-                        </div>
-                        <Badge variant="destructive">Expired {alert.daysSinceExpiry} days ago</Badge>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
-        )}
 
         <TabsContent value="reports" className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
