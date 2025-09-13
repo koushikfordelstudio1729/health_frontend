@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { TestTube, Upload, Clock, CheckCircle, AlertCircle, Loader2 } from "lucide-react"
+import { TestTube, Upload, Clock, CheckCircle, AlertCircle, Loader2, ChevronDown, ChevronRight } from "lucide-react"
 import { api } from "@/services/api"
 
 interface LabTechnicianDashboardProps {
@@ -44,6 +44,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
   const [reports, setReports] = useState<any[]>([])
   
   const [tests, setTests] = useState<any[]>([])
+  const [expandedPatients, setExpandedPatients] = useState<Set<string>>(new Set())
 
   // Simple toast function
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -92,38 +93,52 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
       const response = await api.get(`/api/lab/test-queue?branchId=${selectedBranch}`)
       if (response.data.success) {
         setTestQueue(response.data.data)
-        // Convert API data to match existing UI structure
-        const convertedTests = response.data.data.map((item: any) => {
-          // Map API status to UI status
-          let status = item.test.status.toLowerCase()
-          if (status === "collected") status = "sample_collected"
-          if (status === "processing") status = "in_progress"
-          if (status === "completed") status = "completed"
-          if (status === "pending") status = "ordered"
+        
+        // Convert new API data structure to flat test list
+        const convertedTests: any[] = []
+        
+        response.data.data.forEach((patientData: any) => {
+          patientData.orders.forEach((order: any) => {
+            order.tests.forEach((test: any) => {
+              // Map API status to UI status
+              let status = test.status.toLowerCase()
+              if (status === "collected") status = "sample_collected"
+              if (status === "processing") status = "in_progress"
+              if (status === "completed") status = "completed"
+              if (status === "pending") status = "ordered"
 
-          // Create a unique ID for each test combination (order + test)
-          const uniqueTestId = `${item.orderObjectId}-${item.test.testId._id}`
-          console.log('Converting test:', item.test.testName, 'Unique ID:', uniqueTestId, 'Original status:', item.test.status, 'Converted status:', status)
-          
-          return {
-            id: uniqueTestId, // Use unique combination
-            patientId: item.patient.patientId,
-            patientName: item.patient.name,
-            testName: item.test.testName,
-            status: status,
-            orderedAt: item.createdAt,
-            collectedAt: item.test.collectionDate || null,
-            priority: "normal", // Default since API doesn't provide priority
-            reportUrl: null,
-            qrCode: item.qrCode,
-            assignedTechnician: "tech1", // Default
-            testCategory: item.test.testId.category,
-            amount: item.test.price,
-            orderObjectId: item.orderObjectId,
-            testObjectId: item.test.testId._id
-          }
+              // Create a unique ID for each test
+              const uniqueTestId = `${order.orderObjectId}-${test.testId._id}`
+              
+              convertedTests.push({
+                id: uniqueTestId,
+                patientId: patientData.patient.patientId,
+                patientName: patientData.patient.name,
+                patientAge: patientData.patient.age,
+                patientGender: patientData.patient.gender,
+                patientContact: patientData.patient.contact,
+                testName: test.testName,
+                status: status,
+                orderedAt: order.createdAt,
+                collectedAt: test.collectionDate || null,
+                completedAt: test.completionDate || null,
+                priority: "normal", // Default since API doesn't provide priority
+                reportUrl: null,
+                qrCode: order.qrCode,
+                assignedTechnician: "tech1", // Default
+                testCategory: test.testId.category,
+                amount: test.price,
+                orderObjectId: order.orderObjectId,
+                testObjectId: test.testId._id,
+                orderId: order.orderId,
+                referringDoctor: order.referringDoctor
+              })
+            })
+          })
         })
+        
         setTests(convertedTests)
+        console.log('Converted tests:', convertedTests.length)
       }
     } catch (error) {
       console.error('Error fetching test queue:', error)
@@ -300,6 +315,19 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
     )
   }
 
+  // Group tests by patient name for each status
+  const groupTestsByPatient = (testsArray: any[]) => {
+    const grouped: { [key: string]: any[] } = {}
+    testsArray.forEach(test => {
+      const patientKey = `${test.patientName} (${test.patientId})`
+      if (!grouped[patientKey]) {
+        grouped[patientKey] = []
+      }
+      grouped[patientKey].push(test)
+    })
+    return grouped
+  }
+
   const testsByStatus = {
     ordered: tests.filter((t) => t.status === "ordered"),
     sample_collected: tests.filter((t) => t.status === "sample_collected"),
@@ -307,11 +335,26 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
     completed: tests.filter((t) => t.status === "completed"),
   }
 
-  console.log('All tests:', tests.length)
-  console.log('Completed tests:', testsByStatus.completed.length)
-  console.log('Test statuses:', tests.map(t => ({ name: t.testName, status: t.status })))
+  const groupedTestsByStatus = {
+    ordered: groupTestsByPatient(testsByStatus.ordered),
+    sample_collected: groupTestsByPatient(testsByStatus.sample_collected),
+    in_progress: groupTestsByPatient(testsByStatus.in_progress),
+    completed: groupTestsByPatient(testsByStatus.completed),
+  }
 
-  const myTests = tests.filter((test) => test.assignedTechnician === "tech1") // In real app, use current user ID
+  // Toggle patient expansion
+  const togglePatientExpansion = (patientKey: string) => {
+    const newExpanded = new Set(expandedPatients)
+    if (newExpanded.has(patientKey)) {
+      newExpanded.delete(patientKey)
+    } else {
+      newExpanded.add(patientKey)
+    }
+    setExpandedPatients(newExpanded)
+  }
+
+  console.log('All tests:', tests.length)
+  console.log('Grouped tests by status:', groupedTestsByStatus)
 
   // Load data on component mount
   useEffect(() => {
@@ -385,68 +428,103 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
 
       <Tabs defaultValue="pending" className="space-y-4">
         <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="pending">Pending Collection ({testsByStatus.ordered.length})</TabsTrigger>
-          <TabsTrigger value="collected">Sample Collected ({testsByStatus.sample_collected.length})</TabsTrigger>
-          <TabsTrigger value="progress">In Progress ({testsByStatus.in_progress.length})</TabsTrigger>
-          <TabsTrigger value="completed">Completed ({testsByStatus.completed.length})</TabsTrigger>
+          <TabsTrigger value="pending">Pending Collection ({Object.keys(groupedTestsByStatus.ordered).length} patients)</TabsTrigger>
+          <TabsTrigger value="collected">Sample Collected ({Object.keys(groupedTestsByStatus.sample_collected).length} patients)</TabsTrigger>
+          <TabsTrigger value="progress">In Progress ({Object.keys(groupedTestsByStatus.in_progress).length} patients)</TabsTrigger>
+          <TabsTrigger value="completed">Completed ({Object.keys(groupedTestsByStatus.completed).length} patients)</TabsTrigger>
         </TabsList>
 
         <TabsContent value="pending" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>My Assigned Tests - Pending Sample Collection</CardTitle>
-              <CardDescription>Tests assigned to you that need sample collection</CardDescription>
+              <CardTitle>Pending Sample Collection</CardTitle>
+              <CardDescription>Tests grouped by patient that need sample collection</CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Test ID</TableHead>
-                    <TableHead>QR Code</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Test Name</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Priority</TableHead>
-                    <TableHead>Ordered At</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {testsByStatus.ordered.map((test) => (
-                    <TableRow key={test.id}>
-                      <TableCell className="font-medium">{test.id}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{test.qrCode}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        {test.patientName} ({test.patientId})
-                      </TableCell>
-                      <TableCell>{test.testName}</TableCell>
-                      <TableCell>{test.testCategory}</TableCell>
-                      <TableCell>
-                        <Badge variant={test.priority === "urgent" ? "destructive" : "outline"}>{test.priority}</Badge>
-                      </TableCell>
-                      <TableCell>{new Date(test.orderedAt).toLocaleString()}</TableCell>
-                      <TableCell>
-                        <Button 
-                          size="sm" 
-                          onClick={() => updateTestStatus(test.id, "sample_collected")}
-                          disabled={updatingStatus[test.id]}
-                        >
-                          {updatingStatus[test.id] ? (
-                            <>
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              Collecting...
-                            </>
+              <div className="space-y-4">
+                {Object.entries(groupedTestsByStatus.ordered).map(([patientKey, patientTests]) => {
+                  const isExpanded = expandedPatients.has(patientKey)
+                  const firstTest = patientTests[0]
+                  return (
+                    <div key={patientKey} className="border rounded-lg">
+                      {/* Patient Header Row */}
+                      <div 
+                        className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => togglePatientExpansion(patientKey)}
+                      >
+                        <div className="flex items-center gap-3">
+                          {isExpanded ? (
+                            <ChevronDown className="h-5 w-5 text-gray-500" />
                           ) : (
-                            <>✓ Sample Collected</>
+                            <ChevronRight className="h-5 w-5 text-gray-500" />
                           )}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                          <div>
+                            <div className="font-medium">{firstTest.patientName}</div>
+                            <div className="text-sm text-gray-500">
+                              {firstTest.patientId} • {firstTest.patientAge}y {firstTest.patientGender} • {patientTests.length} tests
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <Badge variant="secondary">{patientTests.length} tests pending</Badge>
+                        </div>
+                      </div>
+                      
+                      {/* Expanded Test Details */}
+                      {isExpanded && (
+                        <div className="border-t">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Test Name</TableHead>
+                                <TableHead>Category</TableHead>
+                                <TableHead>Price</TableHead>
+                                <TableHead>Ordered At</TableHead>
+                                <TableHead>Doctor</TableHead>
+                                <TableHead>Action</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {patientTests.map((test) => (
+                                <TableRow key={test.id}>
+                                  <TableCell className="font-medium">{test.testName}</TableCell>
+                                  <TableCell>{test.testCategory}</TableCell>
+                                  <TableCell>₹{test.amount}</TableCell>
+                                  <TableCell>{new Date(test.orderedAt).toLocaleDateString()}</TableCell>
+                                  <TableCell>{test.referringDoctor?.name}</TableCell>
+                                  <TableCell>
+                                    <Button 
+                                      size="sm" 
+                                      onClick={() => updateTestStatus(test.id, "sample_collected")}
+                                      disabled={updatingStatus[test.id]}
+                                    >
+                                      {updatingStatus[test.id] ? (
+                                        <>
+                                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                          Collecting...
+                                        </>
+                                      ) : (
+                                        <>✓ Sample Collected</>
+                                      )}
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                
+                {Object.keys(groupedTestsByStatus.ordered).length === 0 && (
+                  <div className="text-center py-8 text-gray-500">
+                    No pending collections at this time
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -458,47 +536,90 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
               <CardDescription>Samples collected and ready for lab processing</CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Test ID</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Test Name</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Collected At</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {testsByStatus.sample_collected.map((test) => (
-                    <TableRow key={test.id}>
-                      <TableCell className="font-medium">{test.id}</TableCell>
-                      <TableCell>
-                        {test.patientName} ({test.patientId})
-                      </TableCell>
-                      <TableCell>{test.testName}</TableCell>
-                      <TableCell>{test.testCategory}</TableCell>
-                      <TableCell>{test.collectedAt ? new Date(test.collectedAt).toLocaleString() : "-"}</TableCell>
-                      <TableCell>
-                        <Button 
-                          size="sm" 
-                          onClick={() => updateTestStatus(test.id, "in_progress")}
-                          disabled={updatingStatus[test.id]}
-                        >
-                          {updatingStatus[test.id] ? (
-                            <>
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              Starting...
-                            </>
+              <div className="space-y-4">
+                {Object.entries(groupedTestsByStatus.sample_collected).map(([patientKey, patientTests]) => {
+                  const isExpanded = expandedPatients.has(patientKey)
+                  const firstTest = patientTests[0]
+                  return (
+                    <div key={patientKey} className="border rounded-lg">
+                      {/* Patient Header Row */}
+                      <div 
+                        className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => togglePatientExpansion(patientKey)}
+                      >
+                        <div className="flex items-center gap-3">
+                          {isExpanded ? (
+                            <ChevronDown className="h-5 w-5 text-gray-500" />
                           ) : (
-                            <>🔬 Start Processing</>
+                            <ChevronRight className="h-5 w-5 text-gray-500" />
                           )}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                          <div>
+                            <div className="font-medium">{firstTest.patientName}</div>
+                            <div className="text-sm text-gray-500">
+                              {firstTest.patientId} • {firstTest.patientAge}y {firstTest.patientGender} • {patientTests.length} tests
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <Badge variant="default">{patientTests.length} samples collected</Badge>
+                        </div>
+                      </div>
+                      
+                      {/* Expanded Test Details */}
+                      {isExpanded && (
+                        <div className="border-t">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Test Name</TableHead>
+                                <TableHead>Category</TableHead>
+                                <TableHead>Price</TableHead>
+                                <TableHead>Collected At</TableHead>
+                                <TableHead>Doctor</TableHead>
+                                <TableHead>Action</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {patientTests.map((test) => (
+                                <TableRow key={test.id}>
+                                  <TableCell className="font-medium">{test.testName}</TableCell>
+                                  <TableCell>{test.testCategory}</TableCell>
+                                  <TableCell>₹{test.amount}</TableCell>
+                                  <TableCell>{test.collectedAt ? new Date(test.collectedAt).toLocaleDateString() : "-"}</TableCell>
+                                  <TableCell>{test.referringDoctor?.name}</TableCell>
+                                  <TableCell>
+                                    <Button 
+                                      size="sm" 
+                                      onClick={() => updateTestStatus(test.id, "in_progress")}
+                                      disabled={updatingStatus[test.id]}
+                                    >
+                                      {updatingStatus[test.id] ? (
+                                        <>
+                                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                          Starting...
+                                        </>
+                                      ) : (
+                                        <>🔬 Start Processing</>
+                                      )}
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                
+                {Object.keys(groupedTestsByStatus.sample_collected).length === 0 && (
+                  <div className="text-center py-8 text-gray-500">
+                    No collected samples at this time
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -510,61 +631,105 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
               <CardDescription>Complete processing and upload reports</CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Test ID</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Test Name</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {testsByStatus.in_progress.map((test) => (
-                    <TableRow key={test.id}>
-                      <TableCell className="font-medium">{test.id}</TableCell>
-                      <TableCell>
-                        {test.patientName} ({test.patientId})
-                      </TableCell>
-                      <TableCell>{test.testName}</TableCell>
-                      <TableCell>{getStatusBadge(test.status)}</TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
-                          <ReportUploadDialog 
-                            test={test} 
-                            onUpload={uploadReport} 
-                            isUploading={uploadingReports[test.id]}
-                          />
-                          {test.reportUrl && (
-                            <Button
-                              size="sm"
-                              variant="default"
-                              onClick={() => updateTestStatus(test.id, "completed")}
-                              disabled={updatingStatus[test.id]}
-                            >
-                              {updatingStatus[test.id] ? (
-                                <>
-                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                  Submitting...
-                                </>
-                              ) : (
-                                "Submit Report"
-                              )}
-                            </Button>
+              <div className="space-y-4">
+                {Object.entries(groupedTestsByStatus.in_progress).map(([patientKey, patientTests]) => {
+                  const isExpanded = expandedPatients.has(patientKey)
+                  const firstTest = patientTests[0]
+                  return (
+                    <div key={patientKey} className="border rounded-lg">
+                      {/* Patient Header Row */}
+                      <div 
+                        className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => togglePatientExpansion(patientKey)}
+                      >
+                        <div className="flex items-center gap-3">
+                          {isExpanded ? (
+                            <ChevronDown className="h-5 w-5 text-gray-500" />
+                          ) : (
+                            <ChevronRight className="h-5 w-5 text-gray-500" />
                           )}
+                          <div>
+                            <div className="font-medium">{firstTest.patientName}</div>
+                            <div className="text-sm text-gray-500">
+                              {firstTest.patientId} • {firstTest.patientAge}y {firstTest.patientGender} • {patientTests.length} tests
+                            </div>
+                          </div>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <Badge variant="outline">{patientTests.length} tests in progress</Badge>
+                        </div>
+                      </div>
+                      
+                      {/* Expanded Test Details */}
+                      {isExpanded && (
+                        <div className="border-t">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Test Name</TableHead>
+                                <TableHead>Category</TableHead>
+                                <TableHead>Price</TableHead>
+                                <TableHead>Status</TableHead>
+                                <TableHead>Doctor</TableHead>
+                                <TableHead>Action</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {patientTests.map((test) => (
+                                <TableRow key={test.id}>
+                                  <TableCell className="font-medium">{test.testName}</TableCell>
+                                  <TableCell>{test.testCategory}</TableCell>
+                                  <TableCell>₹{test.amount}</TableCell>
+                                  <TableCell>{getStatusBadge(test.status)}</TableCell>
+                                  <TableCell>{test.referringDoctor?.name}</TableCell>
+                                  <TableCell>
+                                    <div className="flex gap-2">
+                                      <ReportUploadDialog 
+                                        test={test} 
+                                        onUpload={uploadReport} 
+                                        isUploading={uploadingReports[test.id]}
+                                      />
+                                      {test.reportUrl && (
+                                        <Button
+                                          size="sm"
+                                          variant="default"
+                                          onClick={() => updateTestStatus(test.id, "completed")}
+                                          disabled={updatingStatus[test.id]}
+                                        >
+                                          {updatingStatus[test.id] ? (
+                                            <>
+                                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                              Submitting...
+                                            </>
+                                          ) : (
+                                            "Submit Report"
+                                          )}
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                
+                {Object.keys(groupedTestsByStatus.in_progress).length === 0 && (
+                  <div className="text-center py-8 text-gray-500">
+                    No tests in progress at this time
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="completed" className="space-y-4">
-          {/* Debug Info */}
           
 
           <Card>
@@ -573,37 +738,80 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
               <CardDescription>Tests with uploaded reports</CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Test ID</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Test Name</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Report</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {testsByStatus.completed.map((test) => (
-                    <TableRow key={test.id}>
-                      <TableCell className="font-medium">{test.id}</TableCell>
-                      <TableCell>
-                        {test.patientName} ({test.patientId})
-                      </TableCell>
-                      <TableCell>{test.testName}</TableCell>
-                      <TableCell>{getStatusBadge(test.status)}</TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
-                          <ReportViewDialog test={test} onDownload={downloadReport} fetchReports={fetchReports} />
-                          <Badge variant="outline" className="text-xs">
-                            Status: {test.status}
-                          </Badge>
+              <div className="space-y-4">
+                {Object.entries(groupedTestsByStatus.completed).map(([patientKey, patientTests]) => {
+                  const isExpanded = expandedPatients.has(patientKey)
+                  const firstTest = patientTests[0]
+                  return (
+                    <div key={patientKey} className="border rounded-lg">
+                      {/* Patient Header Row */}
+                      <div 
+                        className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => togglePatientExpansion(patientKey)}
+                      >
+                        <div className="flex items-center gap-3">
+                          {isExpanded ? (
+                            <ChevronDown className="h-5 w-5 text-gray-500" />
+                          ) : (
+                            <ChevronRight className="h-5 w-5 text-gray-500" />
+                          )}
+                          <div>
+                            <div className="font-medium">{firstTest.patientName}</div>
+                            <div className="text-sm text-gray-500">
+                              {firstTest.patientId} • {firstTest.patientAge}y {firstTest.patientGender} • {patientTests.length} tests
+                            </div>
+                          </div>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <Badge variant="default">{patientTests.length} tests completed</Badge>
+                        </div>
+                      </div>
+                      
+                      {/* Expanded Test Details */}
+                      {isExpanded && (
+                        <div className="border-t">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Test Name</TableHead>
+                                <TableHead>Category</TableHead>
+                                <TableHead>Price</TableHead>
+                                <TableHead>Completed At</TableHead>
+                                <TableHead>Doctor</TableHead>
+                                <TableHead>Report</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {patientTests.map((test) => (
+                                <TableRow key={test.id}>
+                                  <TableCell className="font-medium">{test.testName}</TableCell>
+                                  <TableCell>{test.testCategory}</TableCell>
+                                  <TableCell>₹{test.amount}</TableCell>
+                                  <TableCell>{test.completedAt ? new Date(test.completedAt).toLocaleDateString() : "-"}</TableCell>
+                                  <TableCell>{test.referringDoctor?.name}</TableCell>
+                                  <TableCell>
+                                    <div className="flex gap-2">
+                                      <ReportViewDialog test={test} onDownload={downloadReport} fetchReports={fetchReports} />
+                                      {getStatusBadge(test.status)}
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                
+                {Object.keys(groupedTestsByStatus.completed).length === 0 && (
+                  <div className="text-center py-8 text-gray-500">
+                    No completed tests at this time
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
