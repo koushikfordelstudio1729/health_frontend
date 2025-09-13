@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useSelector, useDispatch } from 'react-redux'
 import { RootState, AppDispatch } from '@/store'
 import { getAllBranchesAsync } from '@/store/slices/branchSlice'
@@ -74,6 +74,9 @@ export function DoctorManagement({}: DoctorManagementProps) {
   
   // Edit doctor form state
   const [editDoctor, setEditDoctor] = useState<Doctor | null>(null)
+  
+  // Track which branch we've loaded doctors for to prevent duplicate calls
+  const loadedBranchRef = useRef<string | null>(null)
 
   useEffect(() => {
     // Fetch branches first
@@ -83,11 +86,13 @@ export function DoctorManagement({}: DoctorManagementProps) {
   }, [dispatch, branches.length])
 
   useEffect(() => {
-    // Load doctors when branch is selected
-    if (selectedBranch) {
+    // Load doctors when branch is selected, but only if we haven't already loaded for this branch
+    if (selectedBranch && selectedBranch !== loadedBranchRef.current && !isLoading) {
+      console.log('Loading doctors for branch:', selectedBranch)
+      loadedBranchRef.current = selectedBranch
       dispatch(getAllDoctorsAsync(selectedBranch))
     }
-  }, [selectedBranch, dispatch])
+  }, [selectedBranch, dispatch, isLoading])
 
   useEffect(() => {
     // Add branch names to doctors when both doctors and branches are available
@@ -193,6 +198,15 @@ export function DoctorManagement({}: DoctorManagementProps) {
     }
   }
 
+  // Manual refresh function
+  const refreshDoctors = () => {
+    if (selectedBranch) {
+      console.log('Manually refreshing doctors for branch:', selectedBranch)
+      loadedBranchRef.current = null // Reset the ref to allow reload
+      dispatch(getAllDoctorsAsync(selectedBranch))
+    }
+  }
+
   // Dialog handler functions
   const handleViewProfile = (doctor: Doctor) => {
     setSelectedDoctor(doctor)
@@ -280,10 +294,18 @@ export function DoctorManagement({}: DoctorManagementProps) {
           <h2 className="text-2xl font-bold text-foreground">Doctor Management</h2>
           <p className="text-muted-foreground">Manage healthcare providers and medical staff</p>
         </div>
-        <Dialog open={isAddingDoctor} onOpenChange={setIsAddingDoctor}>
-          <DialogTrigger asChild>
-            <Button className="bg-primary hover:bg-primary/90">Add New Doctor</Button>
-          </DialogTrigger>
+        <div className="flex gap-2">
+          <Button 
+            variant="outline" 
+            onClick={refreshDoctors}
+            disabled={isLoading}
+          >
+            {isLoading ? "Loading..." : "Refresh"}
+          </Button>
+          <Dialog open={isAddingDoctor} onOpenChange={setIsAddingDoctor}>
+            <DialogTrigger asChild>
+              <Button className="bg-primary hover:bg-primary/90">Add New Doctor</Button>
+            </DialogTrigger>
           <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Add New Doctor</DialogTitle>
@@ -380,7 +402,8 @@ export function DoctorManagement({}: DoctorManagementProps) {
               </Button>
             </div>
           </DialogContent>
-        </Dialog>
+          </Dialog>
+        </div>
       </div>
 
       {/* Filters */}
@@ -479,7 +502,7 @@ export function DoctorManagement({}: DoctorManagementProps) {
           <CardContent className="text-center py-8">
             <p className="text-red-500">{error}</p>
             <Button 
-              onClick={() => selectedBranch && dispatch(getAllDoctorsAsync(selectedBranch))} 
+              onClick={refreshDoctors} 
               className="mt-2"
             >
               Retry

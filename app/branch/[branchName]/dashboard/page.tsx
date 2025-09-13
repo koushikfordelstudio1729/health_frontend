@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { useDispatch, useSelector } from "react-redux"
 import { Button } from "@/components/ui/button"
@@ -32,6 +32,9 @@ export default function BranchDashboardPage() {
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
   const [showReports, setShowReports] = useState(false)
+  
+  // Track which branch we've loaded dashboard data for to prevent duplicate calls
+  const loadedDashboardRef = useRef<string | null>(null)
 
   console.log('Dashboard page loaded for branchName:', branchName)
   console.log('User:', user)
@@ -102,11 +105,21 @@ export default function BranchDashboardPage() {
         return
       }
 
+      // Create a unique key for this dashboard data
+      const dashboardKey = `${user._id}-${currentBranch._id}`
+      
+      // Only fetch if we haven't already loaded for this user-branch combination
+      if (dashboardKey === loadedDashboardRef.current) {
+        console.log('Dashboard data already loaded for this user-branch combination, skipping API call')
+        return
+      }
+
       try {
         setLoading(true)
         console.log('=== BRANCH DASHBOARD API CALL START ===')
         console.log('User:', user.name, 'Role:', user.role)
         console.log('Current Branch:', currentBranch.name, 'ID:', currentBranch._id)
+        console.log('Dashboard Key:', dashboardKey)
         console.log('Token from localStorage:', localStorage.getItem('healthcare_token'))
         
         const response = await getDashboardData()
@@ -114,6 +127,9 @@ export default function BranchDashboardPage() {
         console.log('Response:', response)
         console.log('Response data:', response.data)
         setDashboardData(response.data)
+        
+        // Mark this combination as loaded
+        loadedDashboardRef.current = dashboardKey
       } catch (error: any) {
         console.error('=== BRANCH DASHBOARD API ERROR ===')
         console.error('Error:', error)
@@ -153,7 +169,7 @@ export default function BranchDashboardPage() {
       { id: "opd", label: "OPD Management", roles: ["ADMIN", "OPD_STAFF", "BRANCH_MANAGER"] },
       { id: "lab-tech", label: "Lab Tests", roles: ["ADMIN", "LAB_STAFF"] },
       { id: "admin", label: "Admin Panel", roles: ["ADMIN"] },
-      { id: "patients", label: "All Patients", roles: ["ADMIN", "BRANCH_MANAGER"] },
+      // { id: "patients", label: "All Patients", roles: ["ADMIN", "BRANCH_MANAGER"] },
       { id: "doctors", label: "Doctors", roles: ["ADMIN", "BRANCH_MANAGER"] },
       { id: "payments", label: "Payments", roles: ["ADMIN", "BRANCH_MANAGER"] },
       { id: "inventory", label: "Inventory", roles: ["ADMIN", "BRANCH_MANAGER"] },
@@ -198,11 +214,19 @@ export default function BranchDashboardPage() {
       console.log('Current branch:', currentBranch)
       console.log('Token:', localStorage.getItem('healthcare_token'))
       
+      // Clear the cache to force reload
+      loadedDashboardRef.current = null
+      
       const response = await getDashboardData()
       console.log('=== MANUAL REFRESH RESPONSE ===')
       console.log('Response:', response)
       console.log('Response data:', response.data)
       setDashboardData(response.data)
+      
+      // Update cache after successful load
+      if (user && currentBranch) {
+        loadedDashboardRef.current = `${user._id}-${currentBranch._id}`
+      }
     } catch (error: any) {
       console.error('=== MANUAL REFRESH ERROR ===')
       console.error('Error:', error)
