@@ -4,6 +4,7 @@ import { GeistSans } from "geist/font/sans"
 import { GeistMono } from "geist/font/mono"
 import { Analytics } from "@vercel/analytics/next"
 import { Suspense } from "react"
+import { Toaster } from "sonner"
 import { ReduxProvider } from "../components/providers/ReduxProvider"
 import "./globals.css"
 
@@ -24,6 +25,7 @@ export default function RootLayout({
         <ReduxProvider>
           <Suspense fallback={null}>{children}</Suspense>
         </ReduxProvider>
+        <Toaster richColors position="top-right" />
         <Analytics />
       </body>
     </html>

@@ -32,13 +32,31 @@ api.interceptors.request.use(
   }
 )
 
+// Track if we're currently refreshing token to prevent multiple refresh attempts
+let isRefreshing = false
+let failedQueue: Array<{ resolve: Function; reject: Function }> = []
+
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach(({ resolve, reject }) => {
+    if (error) {
+      reject(error)
+    } else {
+      resolve(token)
+    }
+  })
+  
+  failedQueue = []
+}
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     console.error('API Error:', error.response?.status, error.response?.data)
     console.error('Failed URL:', error.config?.url)
     
-    if (error.response?.status === 401) {
+    const originalRequest = error.config
+    
+    if (error.response?.status === 401 && !originalRequest._retry) {
       // Check if user just logged in (within last 5 seconds) - if so, don't logout
       const justLoggedIn = recentLoginTime && (Date.now() - recentLoginTime) < 5000
       
@@ -47,24 +65,75 @@ api.interceptors.response.use(
         return Promise.reject(error)
       }
 
-      // Only clear auth and redirect if this was an auth-related endpoint
-      // or if we specifically get an "invalid token" message
-      const isAuthEndpoint = error.config?.url?.includes('/auth/')
-      const isTokenInvalid = error.response?.data?.message?.toLowerCase().includes('token') || 
-                           error.response?.data?.message?.toLowerCase().includes('unauthorized') ||
-                           error.response?.data?.message?.toLowerCase().includes('expired')
-      
-      if (isAuthEndpoint || isTokenInvalid) {
-        console.log('401 Unauthorized on auth endpoint or invalid token - clearing auth data')
+      // Don't try to refresh on refresh endpoint itself
+      if (originalRequest.url?.includes('/api/auth/refresh')) {
+        console.log('Refresh token failed - clearing auth data')
         localStorage.removeItem('healthcare_token')
         localStorage.removeItem('healthcare_refresh_token')
         localStorage.removeItem('healthcare_user')
         localStorage.removeItem('selected_branch')
         window.location.href = '/login'
+        return Promise.reject(error)
+      }
+
+      const refreshToken = localStorage.getItem('healthcare_refresh_token')
+      
+      if (refreshToken) {
+        if (isRefreshing) {
+          // If we're already refreshing, queue this request
+          return new Promise((resolve, reject) => {
+            failedQueue.push({ resolve, reject })
+          }).then(token => {
+            originalRequest.headers.Authorization = `Bearer ${token}`
+            return api(originalRequest)
+          }).catch(err => {
+            return Promise.reject(err)
+          })
+        }
+
+        originalRequest._retry = true
+        isRefreshing = true
+
+        try {
+          console.log('Attempting to refresh token...')
+          const response = await api.post('/api/auth/refresh', {
+            refreshToken: refreshToken
+          })
+          
+          const newToken = response.data.data.token
+          localStorage.setItem('healthcare_token', newToken)
+          
+          api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`
+          originalRequest.headers.Authorization = `Bearer ${newToken}`
+          
+          processQueue(null, newToken)
+          
+          console.log('Token refreshed successfully')
+          return api(originalRequest)
+          
+        } catch (refreshError) {
+          console.log('Token refresh failed - clearing auth data')
+          processQueue(refreshError, null)
+          localStorage.removeItem('healthcare_token')
+          localStorage.removeItem('healthcare_refresh_token')
+          localStorage.removeItem('healthcare_user')
+          localStorage.removeItem('selected_branch')
+          window.location.href = '/login'
+          return Promise.reject(refreshError)
+        } finally {
+          isRefreshing = false
+        }
       } else {
-        console.log('401 Unauthorized on non-auth endpoint - not clearing auth data')
+        // No refresh token available
+        console.log('No refresh token available - clearing auth data')
+        localStorage.removeItem('healthcare_token')
+        localStorage.removeItem('healthcare_refresh_token')
+        localStorage.removeItem('healthcare_user')
+        localStorage.removeItem('selected_branch')
+        window.location.href = '/login'
       }
     }
+    
     return Promise.reject(error)
   }
 )

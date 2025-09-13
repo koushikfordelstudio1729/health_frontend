@@ -75,14 +75,22 @@ export const authService = {
   },
 
   async refreshToken(): Promise<ApiResponse<{ token: string }>> {
-    const response = await api.post('/api/auth/refresh')
+    const refreshToken = localStorage.getItem('healthcare_refresh_token')
+    if (!refreshToken) {
+      throw new Error('No refresh token available')
+    }
+    
+    const response = await api.post('/api/auth/refresh', {
+      refreshToken: refreshToken
+    })
     return response.data
   },
 }
 
 export const userService = {
-  async getAllUsers(): Promise<ApiResponse<User[]>> {
-    const response = await api.get('/api/admin/users')
+  async getAllUsers(branchId?: string): Promise<ApiResponse<User[]>> {
+    const url = branchId ? `/api/admin/users?branchId=${branchId}` : '/api/admin/users'
+    const response = await api.get(url)
     return response.data
   },
 

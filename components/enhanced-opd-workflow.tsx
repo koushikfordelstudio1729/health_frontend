@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Checkbox } from "@/components/ui/checkbox"
 import { UserPlus, FileText, TestTube, QrCode, Printer } from "lucide-react"
+import { showToast } from "@/lib/toast"
 
 interface EnhancedOPDWorkflowProps {
   selectedBranch: string
@@ -152,12 +153,12 @@ export function EnhancedOPDWorkflow({ selectedBranch }: EnhancedOPDWorkflowProps
       // Note: Doctor commission is tracked but not shown on patient bill
     }
     console.log("Generated Bill:", billData)
-    alert(`Bill generated for ${patient.name}. Total: ₹${patient.totalBill}`)
+    showToast.success(`Bill generated for ${patient.name}. Total: ₹${patient.totalBill}`)
   }
 
   const printToken = (patient: any) => {
     console.log("Printing token for:", patient)
-    alert(`Token printed for ${patient.name} (${patient.id})`)
+    showToast.success(`Token printed for ${patient.name} (${patient.id})`)
   }
 
   return (

@@ -47,6 +47,7 @@ import {
 import { Plus, User, FileText, Users, Calendar, Eye } from "lucide-react";
 import { api } from "@/services/api";
 import { patientService, PatientDetails } from "@/services/patientService";
+import { showToast } from "@/lib/toast";
 
 interface Patient {
   _id: string;
@@ -280,7 +281,7 @@ export function OPDManagement({
       !newPatient.gender ||
       !newPatient.contact
     ) {
-      alert("Please fill in all required fields");
+      showToast.error("Please fill in all required fields");
       return;
     }
 
@@ -308,13 +309,13 @@ export function OPDManagement({
           address: "",
         });
         fetchPatients(); // Refresh patients list
-        alert("Patient registered successfully!");
+        showToast.success("Patient registered successfully!");
       }
     } catch (error: any) {
       console.error("Error registering patient:", error);
       console.error("Error response:", error.response);
       console.error("Error config:", error.config);
-      alert(error.response?.data?.message || "Failed to register patient");
+      showToast.error(error.response?.data?.message || "Failed to register patient");
     } finally {
       setIsSubmitting(false);
     }
@@ -325,7 +326,7 @@ export function OPDManagement({
     console.log("Create visit called with data:", newVisit);
 
     if (!newVisit.patientId || !newVisit.doctorId) {
-      alert("Please select both patient and doctor");
+      showToast.error("Please select both patient and doctor");
       return;
     }
 
@@ -357,12 +358,12 @@ export function OPDManagement({
           paymentMode: "CASH",
         });
         fetchVisits(); // Refresh visits list
-        alert("Visit created successfully!");
+        showToast.success("Visit created successfully!");
       }
     } catch (error: any) {
       console.error("Error creating visit:", error);
       console.error("Error response:", error.response);
-      alert(error.response?.data?.message || "Failed to create visit");
+      showToast.error(error.response?.data?.message || "Failed to create visit");
     } finally {
       setIsSubmitting(false);
     }
@@ -376,11 +377,11 @@ export function OPDManagement({
       });
       if (response.data.success) {
         fetchVisits(); // Refresh visits list
-        alert("Payment status updated successfully!");
+        showToast.success("Payment status updated successfully!");
       }
     } catch (error: any) {
       console.error("Error updating payment status:", error);
-      alert(error.response?.data?.message || "Failed to update payment status");
+      showToast.error(error.response?.data?.message || "Failed to update payment status");
     }
   };
 
@@ -960,7 +961,7 @@ export function OPDManagement({
       !testOrder.referringDoctorId ||
       testOrder.tests.length === 0
     ) {
-      alert("Please fill in all required fields and select at least one test");
+      showToast.error("Please fill in all required fields and select at least one test");
       return;
     }
 
@@ -988,11 +989,11 @@ export function OPDManagement({
           tests: [],
           paymentMode: "CASH",
         });
-        alert("Test order submitted successfully!");
+        showToast.success("Test order submitted successfully!");
       }
     } catch (error: any) {
       console.error("Error submitting test order:", error);
-      alert(error.response?.data?.message || "Failed to submit test order");
+      showToast.error(error.response?.data?.message || "Failed to submit test order");
     } finally {
       setIsSubmitting(false);
     }
@@ -1030,11 +1031,13 @@ export function OPDManagement({
     console.log("User role:", userRole);
     console.log("API base URL:", api.defaults.baseURL);
 
-    // Test API connectivity
+    // Test API connectivity with branch-specific endpoint
     const testAPI = async () => {
+      if (!selectedBranch) return;
+      
       try {
         console.log("Testing API connectivity...");
-        const response = await api.get("/api/admin/doctors");
+        const response = await api.get(`/api/admin/doctors?branchId=${selectedBranch}`);
         console.log("API test successful:", response.status);
       } catch (error: any) {
         console.error("API test failed:", error);

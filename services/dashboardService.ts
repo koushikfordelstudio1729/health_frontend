@@ -51,9 +51,10 @@ export interface DashboardResponse {
   data: DashboardData
 }
 
-export const getDashboardData = async (): Promise<DashboardResponse> => {
+export const getDashboardData = async (branchId?: string): Promise<DashboardResponse> => {
   try {
-    const response = await api.get('/api/admin/dashboard')
+    const url = branchId ? `/api/admin/dashboard?branchId=${branchId}` : '/api/admin/dashboard'
+    const response = await api.get(url)
     return response.data
   } catch (error) {
     console.error('Error fetching dashboard data:', error)

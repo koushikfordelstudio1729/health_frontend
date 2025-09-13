@@ -35,11 +35,11 @@ export interface CreateUserData {
 
 export const getAllUsersAsync = createAsyncThunk<
   ApiResponse<User[]>,
-  void,
+  string | undefined,
   { rejectValue: string }
->('userManagement/getAllUsers', async (_, { rejectWithValue }) => {
+>('userManagement/getAllUsers', async (branchId, { rejectWithValue }) => {
   try {
-    const response = await userService.getAllUsers()
+    const response = await userService.getAllUsers(branchId)
     return response
   } catch (error: any) {
     const errorMessage = error.response?.data?.message || error.message || 'Failed to fetch users'

@@ -56,7 +56,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
   
   // Fetch users, employees, and tests on component mount
   useEffect(() => {
-    dispatch(getAllUsersAsync())
+    dispatch(getAllUsersAsync(selectedBranch))
     if (selectedBranch) {
       dispatch(getEmployeesByBranchAsync({ branchId: selectedBranch }))
       dispatch(getTestsByBranchAsync({ branchId: selectedBranch }))
@@ -492,7 +492,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
           <Badge variant="outline" className="text-sm border-medical-primary text-medical-primary">
             Branch: {branchName}
           </Badge>
-          <Button variant="outline" onClick={() => dispatch(getAllUsersAsync())} disabled={isLoading}>
+          <Button variant="outline" onClick={() => dispatch(getAllUsersAsync(selectedBranch))} disabled={isLoading}>
             {isLoading ? "Loading..." : "Refresh"}
           </Button>
         </div>

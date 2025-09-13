@@ -181,7 +181,7 @@ export default function BranchDashboardPage() {
           localStorage.getItem("healthcare_token")
         );
 
-        const response = await getDashboardData();
+        const response = await getDashboardData(currentBranch._id);
         console.log("=== BRANCH DASHBOARD API RESPONSE ===");
         console.log("Response:", response);
         console.log("Response data:", response.data);
@@ -291,7 +291,7 @@ export default function BranchDashboardPage() {
       // Clear the cache to force reload
       loadedDashboardRef.current = null;
 
-      const response = await getDashboardData();
+      const response = await getDashboardData(currentBranch._id);
       console.log("=== MANUAL REFRESH RESPONSE ===");
       console.log("Response:", response);
       console.log("Response data:", response.data);
@@ -389,7 +389,7 @@ export default function BranchDashboardPage() {
           </TabsList>
 
           <TabsContent value="overview">
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-6">
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-5 mb-6">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                   <CardTitle className="text-sm font-medium">
@@ -473,9 +473,32 @@ export default function BranchDashboardPage() {
                   </p>
                 </CardContent>
               </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Commissions</CardTitle>
+                  <span className="text-2xl">💳</span>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">
+                    {loading
+                      ? "..."
+                      : dashboardData?.commissions
+                      ? `₹${dashboardData.commissions.total.toLocaleString()}`
+                      : "No data"}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {loading
+                      ? "Loading..."
+                      : dashboardData?.commissions
+                      ? `Paid: ₹${dashboardData.commissions.paid} | Pending: ₹${dashboardData.commissions.pending}`
+                      : "No data available"}
+                  </p>
+                </CardContent>
+              </Card>
             </div>
 
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid gap-6 md:grid-cols-1">
               <Card>
                 <CardHeader>
                   <CardTitle>Recent Activities</CardTitle>
@@ -522,80 +545,7 @@ export default function BranchDashboardPage() {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Quick Actions</CardTitle>
-                  <CardDescription>Frequently used functions</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {user.role === "ADMIN" && (
-                    <>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                        onClick={handleViewAllBranches}
-                      >
-                        View All Branches
-                      </Button>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                        onClick={handleGenerateReports}
-                      >
-                        Generate Reports
-                      </Button>
-                    </>
-                  )}
-                  {user.role === "OPD_STAFF" && (
-                    <>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                      >
-                        Register New Patient
-                      </Button>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                      >
-                        Add Test Orders
-                      </Button>
-                    </>
-                  )}
-                  {user.role === "BRANCH_MANAGER" && (
-                    <>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                      >
-                        View Branch Reports
-                      </Button>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                      >
-                        Manage Staff
-                      </Button>
-                    </>
-                  )}
-                  {user.role === "LAB_STAFF" && (
-                    <>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                      >
-                        Process Samples
-                      </Button>
-                      <Button
-                        className="w-full justify-start bg-transparent"
-                        variant="outline"
-                      >
-                        Upload Reports
-                      </Button>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
+            
             </div>
           </TabsContent>
 
