@@ -19,7 +19,7 @@ import { PatientManagement } from "@/components/patient-management";
 import { DoctorManagement } from "@/components/doctor-management";
 import { PaymentManagement } from "@/components/payment-management";
 import { InventoryManagement } from "@/components/inventory-management";
-import { OPDWorkflow } from "@/components/opd-workflow";
+import { OPDManagement } from "@/components/opd-management";
 import { LabTechnicianDashboard } from "@/components/lab-technician-dashboard";
 import { AdminEmployeeManagement } from "@/components/admin-employee-management";
 import { ReportsDashboard } from "@/components/reports-dashboard";
@@ -44,7 +44,7 @@ export default function BranchDashboardPage() {
     (state: RootState) => state.auth
   );
   const { branches } = useSelector((state: RootState) => state.branches);
-  const [activeTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState("overview");
   const [currentBranch, setCurrentBranch] = useState<any>(null);
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(
     null
@@ -245,11 +245,7 @@ export default function BranchDashboardPage() {
   };
 
   const handleTabChange = (tabValue: string) => {
-    if (tabValue === "overview") {
-      router.push(`/branch/${branchName}/dashboard`);
-    } else {
-      router.push(`/branch/${branchName}/dashboard/${tabValue}`);
-    }
+    setActiveTab(tabValue);
   };
 
   const handleLogout = async () => {
@@ -592,7 +588,7 @@ export default function BranchDashboardPage() {
           </TabsContent>
 
           <TabsContent value="opd">
-            <OPDWorkflow
+            <OPDManagement
               selectedBranch={currentBranch._id}
               userRole={user.role}
             />
