@@ -28,7 +28,16 @@ import {
   clearError as clearEmployeeError,
   setSelectedEmployee
 } from "@/store/slices/employeeSlice"
+import { 
+  getAllTestsAsync,
+  getTestsByBranchAsync,
+  createTestAsync,
+  updateTestAsync,
+  clearError as clearTestError,
+  setSelectedTest
+} from "@/store/slices/testSlice"
 import { Employee, CreateEmployeeData, AssignTaskData, UpdateTaskStatusData, UpdateLeaveStatusData, UpdateComplaintStatusData, ApplyLeaveData, SubmitComplaintData } from "@/services/employeeService"
+import { Test, CreateTestData, UpdateTestData } from "@/services/testService"
 import { User } from "@/services/authService"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 
@@ -40,17 +49,29 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
   const dispatch = useDispatch<AppDispatch>()
   const { users, isLoading, error } = useSelector((state: RootState) => state.userManagement)
   const { employees, selectedEmployee, employeeDetails, isLoading: employeeLoading, error: employeeError } = useSelector((state: RootState) => state.employees)
+  const { tests, selectedTest, isLoading: testLoading, error: testError } = useSelector((state: RootState) => state.tests)
   
   // Get branch name from localStorage instead of using the ID
   const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
   
-  // Fetch users and employees on component mount
+  // Fetch users, employees, and tests on component mount
   useEffect(() => {
     dispatch(getAllUsersAsync())
     if (selectedBranch) {
       dispatch(getEmployeesByBranchAsync({ branchId: selectedBranch }))
+      dispatch(getTestsByBranchAsync({ branchId: selectedBranch }))
     }
   }, [dispatch, selectedBranch])
+
+  // Update test state when branch changes
+  useEffect(() => {
+    if (selectedBranch) {
+      setNewTest(prev => ({
+        ...prev,
+        availableBranches: [selectedBranch]
+      }))
+    }
+  }, [selectedBranch])
 
   const [newStaff, setNewStaff] = useState({
     username: "",
@@ -109,6 +130,17 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
   // User details modal state
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [isUserDetailsOpen, setIsUserDetailsOpen] = useState(false)
+
+  // Test management state
+  const [newTest, setNewTest] = useState<CreateTestData>({
+    testName: "",
+    category: "PATHOLOGY",
+    price: 0,
+    commissionRate: 0,
+    availableBranches: [selectedBranch],
+  })
+  const [editingTest, setEditingTest] = useState<Test | null>(null)
+  const [isEditTestOpen, setIsEditTestOpen] = useState(false)
 
   const createStaff = async () => {
     const userData: CreateUserData = {
@@ -348,6 +380,47 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
     }
   }
 
+  // Test management functions
+  const createTest = async () => {
+    if (newTest.testName && newTest.category && newTest.price >= 0 && newTest.commissionRate >= 0 && newTest.commissionRate <= 100) {
+      try {
+        await dispatch(createTestAsync(newTest))
+        
+        // Reset form
+        setNewTest({
+          testName: "",
+          category: "PATHOLOGY",
+          price: 0,
+          commissionRate: 0,
+          availableBranches: [selectedBranch],
+        })
+        
+        // Refresh tests by branch
+        if (selectedBranch) {
+          dispatch(getTestsByBranchAsync({ branchId: selectedBranch }))
+        }
+      } catch (error) {
+        console.error('Error creating test:', error)
+      }
+    }
+  }
+
+  const updateTest = async (testId: string, testData: UpdateTestData) => {
+    try {
+      await dispatch(updateTestAsync({ testId, testData }))
+      
+      // Refresh tests by branch
+      if (selectedBranch) {
+        dispatch(getTestsByBranchAsync({ branchId: selectedBranch }))
+      }
+      
+      setEditingTest(null)
+      setIsEditTestOpen(false)
+    } catch (error) {
+      console.error('Error updating test:', error)
+    }
+  }
+
   // const updateAccessLevel = async (userId: string, accessLevels: string[]) => {
   //   try {
   //     await dispatch(updateUserAsync({
@@ -426,11 +499,12 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
       </div>
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="register-staff">Register Staff</TabsTrigger>
           <TabsTrigger value="register-employee">Register Employee</TabsTrigger>
           <TabsTrigger value="manage">Manage All</TabsTrigger>
+          <TabsTrigger value="manage-tests">Manage Tests</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
@@ -623,7 +697,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
               <div className="pt-4 border-t">
                 <Button
                   onClick={createStaff}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
+                  className="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
                   disabled={!newStaff.username || !newStaff.name || !newStaff.email || !newStaff.phone || !newStaff.role || !newStaff.password || newStaff.accessLevel.length === 0 || isLoading}
                 >
                   {isLoading ? (
@@ -828,7 +902,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
               <div className="pt-4 border-t">
                 <Button
                   onClick={createEmployee}
-                  className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
+                  className="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
                   disabled={!newEmployeeUser.username || !newEmployeeUser.name || !newEmployeeUser.email || !newEmployeeUser.phone || !newEmployeeUser.password || !newEmployeeData.designation || !newEmployeeData.department || !newEmployeeData.joiningDate || !newEmployeeData.salary || newEmployeeUser.accessLevel.length === 0 || isLoading || employeeLoading}
                 >
                   {isLoading ? (
@@ -1053,7 +1127,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
               <Button
                 onClick={assignTask}
                 disabled={!taskAssignment.employeeId || !taskAssignment.title || !taskAssignment.description || !taskAssignment.dueDate || isLoading || employeeLoading}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                className="w-full bg-teal-600 hover:bg-teal-700 text-white"
               >
                 {isLoading || employeeLoading ? (
                   <div className="flex items-center">
@@ -1154,7 +1228,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
               <Button
                 onClick={applyLeave}
                 disabled={!leaveApplication.employeeId || !leaveApplication.leaveType || !leaveApplication.fromDate || !leaveApplication.toDate || !leaveApplication.reason || isLoading || employeeLoading}
-                className="w-full bg-green-600 hover:bg-green-700 text-white"
+                className="w-full bg-teal-600 hover:bg-teal-700 text-white"
               >
                 {isLoading || employeeLoading ? (
                   <div className="flex items-center">
@@ -1225,7 +1299,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
               <Button
                 onClick={submitComplaint}
                 disabled={!complaintSubmission.employeeId || !complaintSubmission.subject || !complaintSubmission.description || isLoading || employeeLoading}
-                className="w-full bg-orange-600 hover:bg-orange-700 text-white"
+                className="w-full bg-teal-600 hover:bg-teal-700 text-white"
               >
                 {isLoading || employeeLoading ? (
                   <div className="flex items-center">
@@ -1239,6 +1313,200 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                   </>
                 )}
               </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Manage Tests Tab */}
+        <TabsContent value="manage-tests" className="space-y-6">
+          {/* Create Test Section */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-medical-info flex items-center gap-2">
+                <Stethoscope className="h-5 w-5" />
+                Create Test
+              </CardTitle>
+              <CardDescription>Add new medical tests for {branchName}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="test-name">Test Name</Label>
+                  <Input
+                    id="test-name"
+                    value={newTest.testName}
+                    onChange={(e) => setNewTest({ ...newTest, testName: e.target.value })}
+                    placeholder="Enter test name"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="test-category">Category</Label>
+                  <Select
+                    value={newTest.category}
+                    onValueChange={(value: 'PATHOLOGY' | 'RADIOLOGY' | 'CARDIOLOGY' | 'OTHER') => 
+                      setNewTest({ ...newTest, category: value })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PATHOLOGY">Pathology</SelectItem>
+                      <SelectItem value="RADIOLOGY">Radiology</SelectItem>
+                      <SelectItem value="CARDIOLOGY">Cardiology</SelectItem>
+                      <SelectItem value="OTHER">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="test-price">Price (₹)</Label>
+                  <Input
+                    id="test-price"
+                    type="number"
+                    min="0"
+                    value={newTest.price}
+                    onChange={(e) => setNewTest({ ...newTest, price: Number(e.target.value) })}
+                    placeholder="Enter price"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="test-commission">Commission Rate (%)</Label>
+                  <Input
+                    id="test-commission"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={newTest.commissionRate}
+                    onChange={(e) => setNewTest({ ...newTest, commissionRate: Number(e.target.value) })}
+                    placeholder="Enter commission rate (0-100)"
+                  />
+                </div>
+                
+                <div className="space-y-2 col-span-2">
+                  <Label>Branch</Label>
+                  <div className="p-3 bg-gray-50 border rounded-md">
+                    <p className="text-sm font-medium text-gray-700">
+                      This test will be available for: <span className="font-semibold text-blue-600">{branchName}</span>
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">Branch ID: {selectedBranch}</p>
+                  </div>
+                </div>
+              </div>
+              
+              <Button
+                onClick={createTest}
+                disabled={
+                  !newTest.testName.trim() || 
+                  !newTest.category || 
+                  newTest.price < 0 || 
+                  newTest.commissionRate < 0 || 
+                  newTest.commissionRate > 100 ||
+                  !selectedBranch
+                }
+                className="w-full bg-teal-600 hover:bg-teal-700 text-white disabled:bg-gray-400"
+              >
+                {testLoading ? (
+                  <div className="flex items-center">
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                    Creating...
+                  </div>
+                ) : (
+                  <>
+                    <Stethoscope className="h-4 w-4 mr-2" />
+                    Create Test
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Tests List */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-medical-info flex items-center gap-2">
+                <FlaskConical className="h-5 w-5" />
+                Tests in {branchName}
+              </CardTitle>
+              <CardDescription>Manage existing tests</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {testError && (
+                <div className="bg-red-50 border border-red-200 rounded-md p-4 mb-4">
+                  <p className="text-red-600 text-sm">{testError}</p>
+                </div>
+              )}
+              
+              {testLoading ? (
+                <div className="flex justify-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-medical-primary"></div>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Test ID</TableHead>
+                        <TableHead>Test Name</TableHead>
+                        <TableHead>Category</TableHead>
+                        <TableHead>Price</TableHead>
+                        <TableHead>Commission</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {tests.map((test) => (
+                        <TableRow key={test._id}>
+                          <TableCell className="font-mono text-sm">{test.testId}</TableCell>
+                          <TableCell className="font-medium">{test.testName}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline">{test.category}</Badge>
+                          </TableCell>
+                          <TableCell>₹{test.price.toLocaleString()}</TableCell>
+                          <TableCell>{test.commissionRate}%</TableCell>
+                          <TableCell>
+                            <Badge variant={test.isActive ? "default" : "secondary"}>
+                              {test.isActive ? "Active" : "Inactive"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <div className="flex items-center space-x-2">
+                                <Switch
+                                  checked={test.isActive}
+                                  onCheckedChange={(checked) => updateTest(test._id, { isActive: checked })}
+                                />
+                                <span className="text-sm text-gray-600">
+                                  {test.isActive ? "Active" : "Inactive"}
+                                </span>
+                              </div>
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  setEditingTest(test)
+                                  setIsEditTestOpen(true)
+                                }}
+                                className="bg-teal-600 hover:bg-teal-700 text-white"
+                              >
+                                Edit
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  
+                  {tests.length === 0 && (
+                    <div className="text-center py-8 text-gray-500">
+                      No tests found for this branch
+                    </div>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -1583,6 +1851,125 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
           <div className="flex justify-end pt-4 border-t">
             <Button variant="outline" onClick={() => setIsEmployeeDetailsOpen(false)}>
               Close
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Test Modal */}
+      <Dialog open={isEditTestOpen} onOpenChange={setIsEditTestOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Stethoscope className="h-5 w-5" />
+              Edit Test
+            </DialogTitle>
+            <DialogDescription>
+              Update test information for {editingTest?.testName}
+            </DialogDescription>
+          </DialogHeader>
+          
+          {editingTest && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-test-name">Test Name</Label>
+                  <Input
+                    id="edit-test-name"
+                    defaultValue={editingTest.testName}
+                    onChange={(e) => setEditingTest({ ...editingTest, testName: e.target.value })}
+                    placeholder="Enter test name"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="edit-test-category">Category</Label>
+                  <Select
+                    value={editingTest.category}
+                    onValueChange={(value: 'PATHOLOGY' | 'RADIOLOGY' | 'CARDIOLOGY' | 'OTHER') => 
+                      setEditingTest({ ...editingTest, category: value })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PATHOLOGY">Pathology</SelectItem>
+                      <SelectItem value="RADIOLOGY">Radiology</SelectItem>
+                      <SelectItem value="CARDIOLOGY">Cardiology</SelectItem>
+                      <SelectItem value="OTHER">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="edit-test-price">Price (₹)</Label>
+                  <Input
+                    id="edit-test-price"
+                    type="number"
+                    min="0"
+                    value={editingTest.price}
+                    onChange={(e) => setEditingTest({ ...editingTest, price: Number(e.target.value) })}
+                    placeholder="Enter price"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="edit-test-commission">Commission Rate (%)</Label>
+                  <Input
+                    id="edit-test-commission"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={editingTest.commissionRate}
+                    onChange={(e) => setEditingTest({ ...editingTest, commissionRate: Number(e.target.value) })}
+                    placeholder="Enter commission rate (0-100)"
+                  />
+                </div>
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Branch</Label>
+                <div className="p-3 bg-gray-50 border rounded-md">
+                  <p className="text-sm font-medium text-gray-700">
+                    Available for: <span className="font-semibold text-blue-600">{branchName}</span>
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">Branch ID: {selectedBranch}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <Switch
+                  checked={editingTest.isActive}
+                  onCheckedChange={(checked) => setEditingTest({ ...editingTest, isActive: checked })}
+                />
+                <Label className="text-sm font-medium">
+                  Test is {editingTest.isActive ? "Active" : "Inactive"}
+                </Label>
+              </div>
+            </div>
+          )}
+          
+          <div className="flex justify-end gap-2 pt-4 border-t">
+            <Button variant="outline" onClick={() => setIsEditTestOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={() => {
+                if (editingTest) {
+                  updateTest(editingTest._id, {
+                    testName: editingTest.testName,
+                    category: editingTest.category,
+                    price: editingTest.price,
+                    commissionRate: editingTest.commissionRate,
+                    isActive: editingTest.isActive
+                  })
+                }
+              }}
+              className="bg-teal-600 hover:bg-teal-700 text-white"
+              disabled={!editingTest?.testName || !editingTest?.category || (editingTest?.price || 0) < 0 || (editingTest?.commissionRate || 0) < 0 || (editingTest?.commissionRate || 0) > 100}
+            >
+              Update Test
             </Button>
           </div>
         </DialogContent>
