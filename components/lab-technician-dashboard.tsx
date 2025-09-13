@@ -18,10 +18,199 @@ import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TestTube, Upload, Clock, CheckCircle, AlertCircle, Loader2, ChevronDown, ChevronRight } from "lucide-react"
 import { api } from "@/services/api"
+import QRCode from "qrcode"
 
 interface LabTechnicianDashboardProps {
   selectedBranch: string
   userRole: string
+}
+
+// QR Code Component
+function QRCodeImage({ value, size = 64, qrDetails }: { value: string; size?: number; qrDetails?: any }) {
+  const [qrCodeUrl, setQrCodeUrl] = useState<string>("")
+  const [largeQrCodeUrl, setLargeQrCodeUrl] = useState<string>("")
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+
+  useEffect(() => {
+    const generateQR = async () => {
+      try {
+        // Prepare QR code data - use full details if available, otherwise use just the code
+        let qrData = value
+        
+        if (qrDetails) {
+          // Create simplified order data for QR code - essential details only
+          qrData = JSON.stringify({
+            patient: qrDetails.patient?.name,
+            orderId: qrDetails.order?.orderId,
+            amount: qrDetails.order?.totalAmount,
+            status: qrDetails.order?.paymentStatus,
+            tests: qrDetails.tests?.summary?.total,
+            doctor: qrDetails.doctor?.name
+          })
+        }
+
+        // Generate small QR code for display
+        const smallUrl = await QRCode.toDataURL(qrData, {
+          width: size,
+          margin: 1,
+          color: {
+            dark: '#000000',
+            light: '#FFFFFF'
+          },
+          errorCorrectionLevel: 'M' // Medium error correction for JSON data
+        })
+        setQrCodeUrl(smallUrl)
+
+        // Generate large QR code for dialog
+        const largeUrl = await QRCode.toDataURL(qrData, {
+          width: 256,
+          margin: 2,
+          color: {
+            dark: '#000000',
+            light: '#FFFFFF'
+          },
+          errorCorrectionLevel: 'M' // Medium error correction for JSON data
+        })
+        setLargeQrCodeUrl(largeUrl)
+      } catch (error) {
+        console.error('Error generating QR code:', error)
+      }
+    }
+    
+    if (value) {
+      generateQR()
+    }
+  }, [value, size, qrDetails])
+
+  if (!qrCodeUrl) {
+    return <div className="w-16 h-16 bg-gray-200 rounded animate-pulse" />
+  }
+
+  return (
+    <>
+      <img 
+        src={qrCodeUrl} 
+        alt={`QR Code: ${value}`} 
+        className="rounded border cursor-pointer hover:opacity-80 transition-opacity" 
+        width={size} 
+        height={size}
+        onClick={() => setIsDialogOpen(true)}
+        title="Click to view larger QR code"
+      />
+      
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Order QR Code Details</DialogTitle>
+            <DialogDescription>
+              Scan this QR code with your mobile device to view order details
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex flex-col space-y-6">
+            {/* QR Code */}
+            <div className="flex justify-center">
+              {largeQrCodeUrl && (
+                <img 
+                  src={largeQrCodeUrl} 
+                  alt={`Large QR Code: ${value}`} 
+                  className="rounded border bg-white p-4"
+                  width={256}
+                  height={256}
+                />
+              )}
+            </div>
+            
+            {/* QR Details */}
+            {qrDetails && (
+              <div className="space-y-4">
+                {/* Patient Information */}
+                <div className="bg-blue-50 p-4 rounded-lg">
+                  <h3 className="font-semibold text-blue-900 mb-2">Patient Information</h3>
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div><span className="font-medium">Name:</span> {qrDetails.patient?.name}</div>
+                    <div><span className="font-medium">Patient ID:</span> {qrDetails.patient?.patientId}</div>
+                    <div><span className="font-medium">Age:</span> {qrDetails.patient?.age}y</div>
+                    <div><span className="font-medium">Gender:</span> {qrDetails.patient?.gender}</div>
+                    <div className="col-span-2"><span className="font-medium">Contact:</span> {qrDetails.patient?.contact}</div>
+                    <div className="col-span-2"><span className="font-medium">Address:</span> {qrDetails.patient?.address}</div>
+                  </div>
+                </div>
+
+                {/* Order Information */}
+                <div className="bg-green-50 p-4 rounded-lg">
+                  <h3 className="font-semibold text-green-900 mb-2">Order Information</h3>
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div><span className="font-medium">Order ID:</span> {qrDetails.order?.orderId}</div>
+                    <div><span className="font-medium">Total Amount:</span> ₹{qrDetails.order?.totalAmount}</div>
+                    <div><span className="font-medium">Payment Status:</span> 
+                      <Badge variant={qrDetails.order?.paymentStatus === 'PAID' ? 'default' : 'secondary'} className="ml-2">
+                        {qrDetails.order?.paymentStatus}
+                      </Badge>
+                    </div>
+                    <div><span className="font-medium">Order Date:</span> {new Date(qrDetails.order?.createdAt).toLocaleDateString()}</div>
+                  </div>
+                </div>
+
+                {/* Doctor Information */}
+                <div className="bg-purple-50 p-4 rounded-lg">
+                  <h3 className="font-semibold text-purple-900 mb-2">Referring Doctor</h3>
+                  <div className="text-sm">
+                    <div><span className="font-medium">Name:</span> {qrDetails.doctor?.name}</div>
+                    <div><span className="font-medium">Specialization:</span> {qrDetails.doctor?.specialization}</div>
+                  </div>
+                </div>
+
+                {/* Tests Summary */}
+                <div className="bg-orange-50 p-4 rounded-lg">
+                  <h3 className="font-semibold text-orange-900 mb-2">Tests Summary</h3>
+                  <div className="grid grid-cols-2 gap-2 text-sm mb-3">
+                    <div><span className="font-medium">Total Tests:</span> {qrDetails.tests?.summary?.total}</div>
+                    <div><span className="font-medium">Pending:</span> {qrDetails.tests?.summary?.pending}</div>
+                    <div><span className="font-medium">Collected:</span> {qrDetails.tests?.summary?.collected}</div>
+                    <div><span className="font-medium">Processing:</span> {qrDetails.tests?.summary?.processing}</div>
+                    <div><span className="font-medium">Completed:</span> {qrDetails.tests?.summary?.completed}</div>
+                  </div>
+                  
+                  {/* Individual Tests */}
+                  <div className="space-y-2">
+                    <h4 className="font-medium text-sm">Test Details:</h4>
+                    <div className="max-h-40 overflow-y-auto space-y-2">
+                      {qrDetails.tests?.all?.map((test: any, index: number) => (
+                        <div key={index} className="bg-white p-2 rounded border text-xs">
+                          <div className="flex justify-between items-center">
+                            <span className="font-medium">{test.testName}</span>
+                            <Badge variant={
+                              test.status === 'COMPLETED' ? 'default' : 
+                              test.status === 'PROCESSING' ? 'outline' : 
+                              test.status === 'COLLECTED' ? 'secondary' : 'destructive'
+                            } className="text-xs">
+                              {test.status}
+                            </Badge>
+                          </div>
+                          <div className="text-gray-600 mt-1">
+                            {test.category} • ₹{test.price}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+            {/* QR Code String */}
+            <div className="text-center space-y-2">
+              <p className="text-sm font-medium">QR Code</p>
+              <p className="text-xs text-gray-600 break-all font-mono bg-gray-100 p-2 rounded">
+                {value}
+              </p>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
 }
 
 export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnicianDashboardProps) {
@@ -125,6 +314,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                 priority: "normal", // Default since API doesn't provide priority
                 reportUrl: null,
                 qrCode: order.qrCode,
+                qrDetails: order.qrDetails, // Add QR details
                 assignedTechnician: "tech1", // Default
                 testCategory: test.testId.category,
                 amount: test.price,
@@ -469,7 +659,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <QRCodeImage value={firstTest.qrCode} size={64} qrDetails={firstTest.qrDetails} />
                           <Badge variant="secondary">{patientTests.length} tests pending</Badge>
                         </div>
                       </div>
@@ -564,7 +754,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <QRCodeImage value={firstTest.qrCode} size={64} qrDetails={firstTest.qrDetails} />
                           <Badge variant="default">{patientTests.length} samples collected</Badge>
                         </div>
                       </div>
@@ -659,7 +849,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <QRCodeImage value={firstTest.qrCode} size={64} qrDetails={firstTest.qrDetails} />
                           <Badge variant="outline">{patientTests.length} tests in progress</Badge>
                         </div>
                       </div>
@@ -747,7 +937,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Badge variant="outline">{firstTest.qrCode}</Badge>
+                          <QRCodeImage value={firstTest.qrCode} size={64} qrDetails={firstTest.qrDetails} />
                           <Badge variant="default">{patientTests.length} tests completed</Badge>
                         </div>
                       </div>

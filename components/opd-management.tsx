@@ -305,6 +305,246 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
     }
   }
 
+  // Handle print bill
+  const handlePrintBill = (visit: Visit) => {
+    // Extract patient name safely
+    const getPatientName = () => {
+      if (visit.patient && typeof visit.patient === 'object' && 'name' in visit.patient) {
+        return visit.patient.name
+      }
+      return visit.patientId || 'Unknown Patient'
+    }
+
+    // Extract doctor name safely  
+    const getDoctorName = () => {
+      if (visit.doctor && typeof visit.doctor === 'object' && 'name' in visit.doctor) {
+        return visit.doctor.name
+      }
+      if (visit.doctorId && typeof visit.doctorId === 'object' && 'name' in visit.doctorId) {
+        return (visit.doctorId as any).name
+      }
+      return visit.doctorId || 'Unknown Doctor'
+    }
+    // Generate bill content
+    const billContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Medical Bill</title>
+          <style>
+            body { 
+              font-family: Arial, sans-serif; 
+              margin: 0; 
+              padding: 20px;
+              font-size: 14px;
+              line-height: 1.4;
+            }
+            .bill-container {
+              border: 3px dashed #007bff;
+              padding: 20px;
+              background: #fff;
+              max-width: 100%;
+              max-height: 50vh;
+              position: relative;
+              box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            }
+            .watermark {
+              position: absolute;
+              top: 50%;
+              left: 50%;
+              transform: translate(-50%, -50%) rotate(-45deg);
+              font-size: 48px;
+              color: rgba(0, 0, 0, 0.04);
+              z-index: 0;
+              pointer-events: none;
+              font-family: Arial, sans-serif;
+              font-weight: bold;
+              user-select: none;
+              white-space: nowrap;
+              letter-spacing: 4px;
+            }
+            .bill-content {
+              position: relative;
+              z-index: 1;
+            }
+            .header { 
+              text-align: center; 
+              border-bottom: 2px solid #333; 
+              padding-bottom: 10px; 
+              margin-bottom: 15px; 
+            }
+            .header h2 { 
+              margin: 0 0 5px 0; 
+              font-size: 24px; 
+              font-weight: bold; 
+              color: #333;
+            }
+            .header p { 
+              margin: 2px 0; 
+              font-size: 12px; 
+              color: #666;
+            }
+            .bill-details { 
+              display: grid; 
+              grid-template-columns: 1fr 1fr 1fr; 
+              gap: 20px; 
+              margin: 15px 0; 
+            }
+            .detail-section h4 {
+              margin: 0 0 8px 0;
+              font-size: 14px;
+              color: #333;
+              border-bottom: 1px solid #ddd;
+              padding-bottom: 4px;
+            }
+            .detail-section div { 
+              margin: 4px 0; 
+              font-size: 13px;
+            }
+            .detail-section .label { 
+              font-weight: bold; 
+              color: #555;
+            }
+            .amount-section { 
+              text-align: right;
+              border-top: 2px solid #333; 
+              padding-top: 15px; 
+              margin-top: 20px; 
+            }
+            .amount-row { 
+              display: flex; 
+              justify-content: space-between; 
+              margin: 5px 0;
+              font-size: 16px;
+            }
+            .total-row { 
+              font-weight: bold; 
+              font-size: 18px;
+              border-top: 1px solid #333;
+              padding-top: 8px;
+              margin-top: 8px;
+            }
+            .footer { 
+              text-align: center; 
+              margin-top: 20px; 
+              font-size: 12px; 
+              color: #666;
+              border-top: 1px dashed #666; 
+              padding-top: 10px; 
+            }
+            .print-btn { 
+              margin-top: 20px; 
+              padding: 12px 24px; 
+              background: #007bff; 
+              color: white; 
+              border: none; 
+              cursor: pointer; 
+              font-size: 14px;
+              border-radius: 4px;
+              display: block;
+              margin-left: auto;
+              margin-right: auto;
+            }
+            @media print { 
+              .print-btn { display: none; } 
+              body { margin: 0; padding: 10px; }
+              .bill-container { border: 2px solid #000; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="bill-container">
+            <!-- Medical watermark -->
+            <div class="watermark">HEAL DIAGNOSTIC CENTER</div>
+            
+            <div class="bill-content">
+              <div class="header">
+                <h2>⚕️ HEAL DIAGNOSTIC CENTER ⚕️</h2>
+                <p><strong>Branch:</strong> ${localStorage.getItem('selected_branch_name') || 'Main Branch'}</p>
+                <p><strong>Address:</strong> 123 Medical Street, Health City - 123456</p>
+                <p><strong>Phone:</strong> +91-XXXXXXXXXX | <strong>Email:</strong> info@healdiagnostic.com</p>
+                <p style="margin-top: 8px; font-weight: bold;">Medical Consultation Bill</p>
+                <p>Date: ${new Date().toLocaleDateString()} | Time: ${new Date().toLocaleTimeString()}</p>
+              </div>
+            
+            <div class="bill-details">
+              <div class="detail-section">
+                <h4>Patient Information</h4>
+                <div><span class="label">Name:</span> ${getPatientName()}</div>
+                <div><span class="label">Bill No:</span> #${visit._id.slice(-8).toUpperCase()}</div>
+                <div><span class="label">Visit Date:</span> ${new Date(visit.createdAt).toLocaleDateString()}</div>
+              </div>
+              
+              <div class="detail-section">
+                <h4>Doctor Information</h4>
+                <div><span class="label">Doctor:</span> ${getDoctorName()}</div>
+                <div><span class="label">Visit Type:</span> ${visit.visitType}</div>
+                <div><span class="label">Department:</span> General Medicine</div>
+              </div>
+              
+              <div class="detail-section">
+                <h4>Payment Information</h4>
+                <div><span class="label">Payment Mode:</span> ${visit.paymentMode}</div>
+                <div><span class="label">Payment Status:</span> ${visit.paymentStatus}</div>
+                <div><span class="label">Bill Status:</span> Generated</div>
+              </div>
+            </div>
+            
+            <div class="amount-section">
+              <div class="amount-row">
+                <span>Consultation Fee:</span>
+                <span>₹${visit.consultationFee}</span>
+              </div>
+              <div class="amount-row">
+                <span>GST (0%):</span>
+                <span>₹0</span>
+              </div>
+              <div class="amount-row total-row">
+                <span>TOTAL AMOUNT:</span>
+                <span>₹${visit.consultationFee}</span>
+              </div>
+            </div>
+            
+            <div class="footer">
+              <p>Thank you for choosing HEAL Diagnostic Center!</p>
+              <p>For any queries, please contact: +91-XXXXXXXXXX | Email: info@healdiagnostic.com</p>
+            </div>
+            
+            <button class="print-btn" onclick="window.print()">🖨️ Print Bill</button>
+            </div>
+          </div>
+        </body>
+      </html>
+    `
+    
+    // Create a hidden iframe for printing
+    const iframe = document.createElement('iframe')
+    iframe.style.position = 'absolute'
+    iframe.style.top = '-10000px'
+    iframe.style.left = '-10000px'
+    document.body.appendChild(iframe)
+    
+    // Write content to iframe and print
+    if (iframe.contentWindow) {
+      iframe.contentWindow.document.open()
+      iframe.contentWindow.document.write(billContent)
+      iframe.contentWindow.document.close()
+      
+      // Print after content loads
+      iframe.onload = () => {
+        if (iframe.contentWindow) {
+          iframe.contentWindow.focus()
+          iframe.contentWindow.print()
+          
+          // Remove iframe after printing
+          setTimeout(() => {
+            document.body.removeChild(iframe)
+          }, 1000)
+        }
+      }
+    }
+  }
+
   // Fetch available tests
   const fetchTests = async () => {
     try {
@@ -412,19 +652,25 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">OPD Management</h2>
-          <p className="text-muted-foreground">Manage patient registration, consultations, and visits</p>
+          <p className="text-muted-foreground">
+            Manage patient registration, consultations, and visits
+          </p>
         </div>
         <Badge variant="outline" className="text-sm">
           Branch: {branchName}
         </Badge>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="space-y-4"
+      >
         <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="patients">Patient Management</TabsTrigger>
+          <TabsTrigger value="register">Register Patient</TabsTrigger>
           <TabsTrigger value="visits">Visit Management</TabsTrigger>
           <TabsTrigger value="consultation">Post Consultation</TabsTrigger>
-          <TabsTrigger value="register">Register Patient</TabsTrigger>
+          <TabsTrigger value="patients">Patient Management</TabsTrigger>
         </TabsList>
 
         {/* Patient Management Tab */}
@@ -435,7 +681,9 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                 <Users className="h-5 w-5" />
                 Patient List
               </CardTitle>
-              <CardDescription>View and manage all registered patients</CardDescription>
+              <CardDescription>
+                View and manage all registered patients
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {patientsLoading ? (
@@ -457,14 +705,22 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                     <TableBody>
                       {patients.map((patient) => (
                         <TableRow key={patient._id}>
-                          <TableCell className="font-medium">{patient.patientId}</TableCell>
+                          <TableCell className="font-medium">
+                            {patient.patientId}
+                          </TableCell>
                           <TableCell>{patient.name}</TableCell>
                           <TableCell>{patient.age}</TableCell>
                           <TableCell>{patient.gender}</TableCell>
                           <TableCell>{patient.contact}</TableCell>
-                          <TableCell>{new Date(patient.createdAt).toLocaleDateString()}</TableCell>
                           <TableCell>
-                            <Badge variant={patient.isActive ? "default" : "secondary"}>
+                            {new Date(patient.createdAt).toLocaleDateString()}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                patient.isActive ? "default" : "secondary"
+                              }
+                            >
                               {patient.isActive ? "Active" : "Inactive"}
                             </Badge>
                           </TableCell>
@@ -472,26 +728,31 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                       ))}
                     </TableBody>
                   </Table>
-                  
+
                   {/* Pagination */}
                   <div className="flex items-center justify-between mt-4">
                     <div className="text-sm text-muted-foreground">
-                      Showing {patients.length} of {patientsPagination.totalItems} patients
+                      Showing {patients.length} of{" "}
+                      {patientsPagination.totalItems} patients
                     </div>
                     <div className="flex gap-2">
-                      <Button 
-                        variant="outline" 
+                      <Button
+                        variant="outline"
                         size="sm"
                         disabled={!patientsPagination.hasPrevPage}
-                        onClick={() => fetchPatients(patientsPagination.currentPage - 1)}
+                        onClick={() =>
+                          fetchPatients(patientsPagination.currentPage - 1)
+                        }
                       >
                         Previous
                       </Button>
-                      <Button 
-                        variant="outline" 
+                      <Button
+                        variant="outline"
                         size="sm"
                         disabled={!patientsPagination.hasNextPage}
-                        onClick={() => fetchPatients(patientsPagination.currentPage + 1)}
+                        onClick={() =>
+                          fetchPatients(patientsPagination.currentPage + 1)
+                        }
                       >
                         Next
                       </Button>
@@ -511,63 +772,99 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                 <Calendar className="h-5 w-5" />
                 Create New Visit
               </CardTitle>
-              <CardDescription>Schedule a consultation visit for a patient</CardDescription>
+              <CardDescription>
+                Schedule a consultation visit for a patient
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Select Patient</Label>
-                  <Select onValueChange={(value) => setNewVisit({ ...newVisit, patientId: value })}>
+                  <Select
+                    onValueChange={(value) =>
+                      setNewVisit({ ...newVisit, patientId: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Choose patient" />
                     </SelectTrigger>
                     <SelectContent>
                       {patients.map((patient) => (
                         <SelectItem key={patient._id} value={patient._id}>
-                          {patient.name} ({patient.patientId}) - Age {patient.age}
+                          {patient.name} ({patient.patientId}) - Age{" "}
+                          {patient.age}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div className="space-y-2">
-                  <Label>Select Doctor {doctorsLoading && "(Loading...)"}</Label>
-                  <Select onValueChange={(value) => {
-                    console.log('Doctor selected:', value)
-                    const doctor = doctors.find(d => d._id === value)
-                    console.log('Found doctor:', doctor)
-                    setNewVisit({ 
-                      ...newVisit, 
-                      doctorId: value,
-                      consultationFee: doctor?.consultationFee || 600
-                    })
-                  }}>
+                  <Label>
+                    Select Doctor {doctorsLoading && "(Loading...)"}
+                  </Label>
+                  <Select
+                    onValueChange={(value) => {
+                      console.log("Doctor selected:", value);
+                      const doctor = doctors.find((d) => d._id === value);
+                      console.log("Found doctor:", doctor);
+                      setNewVisit({
+                        ...newVisit,
+                        doctorId: value,
+                        consultationFee: doctor?.consultationFee || 600,
+                      });
+                    }}
+                  >
                     <SelectTrigger>
-                      <SelectValue placeholder={doctorsLoading ? "Loading doctors..." : `Choose doctor (${doctors.length} available)`} />
+                      <SelectValue
+                        placeholder={
+                          doctorsLoading
+                            ? "Loading doctors..."
+                            : `Choose doctor (${doctors.length} available)`
+                        }
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       {doctorsLoading ? (
-                        <SelectItem value="loading" disabled>Loading doctors...</SelectItem>
+                        <SelectItem value="loading" disabled>
+                          Loading doctors...
+                        </SelectItem>
                       ) : doctors.length === 0 ? (
-                        <SelectItem value="no-doctors" disabled>No doctors available</SelectItem>
+                        <SelectItem value="no-doctors" disabled>
+                          No doctors available
+                        </SelectItem>
                       ) : (
                         doctors.map((doctor) => {
-                          console.log('Rendering doctor:', doctor.name, doctor._id)
+                          console.log(
+                            "Rendering doctor:",
+                            doctor.name,
+                            doctor._id
+                          );
                           return (
                             <SelectItem key={doctor._id} value={doctor._id}>
-                              {typeof doctor.name === 'object' ? JSON.stringify(doctor.name) : doctor.name} - {typeof doctor.specialization === 'object' ? JSON.stringify(doctor.specialization) : doctor.specialization} (₹{doctor.consultationFee})
+                              {typeof doctor.name === "object"
+                                ? JSON.stringify(doctor.name)
+                                : doctor.name}{" "}
+                              -{" "}
+                              {typeof doctor.specialization === "object"
+                                ? JSON.stringify(doctor.specialization)
+                                : doctor.specialization}{" "}
+                              (₹{doctor.consultationFee})
                             </SelectItem>
-                          )
+                          );
                         })
                       )}
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label>Visit Type</Label>
-                  <Select onValueChange={(value) => setNewVisit({ ...newVisit, visitType: value })}>
+                  <Select
+                    onValueChange={(value) =>
+                      setNewVisit({ ...newVisit, visitType: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select visit type" />
                     </SelectTrigger>
@@ -578,10 +875,14 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label>Payment Mode</Label>
-                  <Select onValueChange={(value) => setNewVisit({ ...newVisit, paymentMode: value })}>
+                  <Select
+                    onValueChange={(value) =>
+                      setNewVisit({ ...newVisit, paymentMode: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select payment mode" />
                     </SelectTrigger>
@@ -592,20 +893,27 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label>Consultation Fee</Label>
                   <Input
                     type="number"
                     value={newVisit.consultationFee}
-                    onChange={(e) => setNewVisit({ ...newVisit, consultationFee: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setNewVisit({
+                        ...newVisit,
+                        consultationFee: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
               </div>
-              
-              <Button 
-                onClick={handleCreateVisit} 
-                disabled={isSubmitting || !newVisit.patientId || !newVisit.doctorId}
+
+              <Button
+                onClick={handleCreateVisit}
+                disabled={
+                  isSubmitting || !newVisit.patientId || !newVisit.doctorId
+                }
                 className="w-full"
               >
                 {isSubmitting ? "Creating..." : "Create Visit"}
@@ -639,14 +947,20 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                     {visits.map((visit) => (
                       <TableRow key={visit._id}>
                         <TableCell>
-                          {visit.patient && typeof visit.patient === 'object' && visit.patient.name 
-                            ? visit.patient.name 
+                          {visit.patient &&
+                          typeof visit.patient === "object" &&
+                          visit.patient.name
+                            ? visit.patient.name
                             : visit.patientId}
                         </TableCell>
                         <TableCell>
-                          {visit.doctor && typeof visit.doctor === 'object' && visit.doctor.name 
-                            ? visit.doctor.name 
-                            : (typeof visit.doctorId === 'object' && visit.doctorId && 'name' in visit.doctorId)
+                          {visit.doctor &&
+                          typeof visit.doctor === "object" &&
+                          visit.doctor.name
+                            ? visit.doctor.name
+                            : typeof visit.doctorId === "object" &&
+                              visit.doctorId &&
+                              "name" in visit.doctorId
                             ? (visit.doctorId as any).name
                             : visit.doctorId}
                         </TableCell>
@@ -654,18 +968,36 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                         <TableCell>₹{visit.consultationFee}</TableCell>
                         <TableCell>{visit.paymentMode}</TableCell>
                         <TableCell>
-                          <Badge variant={visit.paymentStatus === "PAID" ? "default" : "secondary"}>
+                          <Badge
+                            variant={
+                              visit.paymentStatus === "PAID"
+                                ? "default"
+                                : "secondary"
+                            }
+                          >
                             {visit.paymentStatus}
                           </Badge>
                         </TableCell>
-                        <TableCell>{new Date(visit.createdAt).toLocaleDateString()}</TableCell>
                         <TableCell>
-                          {visit.paymentStatus !== "PAID" && (
-                            <Button 
-                              size="sm" 
-                              onClick={() => handleUpdatePaymentStatus(visit._id, "PAID")}
+                          {new Date(visit.createdAt).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell>
+                          {visit.paymentStatus !== "PAID" ? (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                handleUpdatePaymentStatus(visit._id, "PAID")
+                              }
                             >
                               Mark Paid
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handlePrintBill(visit)}
+                            >
+                              Print Bill
                             </Button>
                           )}
                         </TableCell>
@@ -686,13 +1018,19 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                 <FileText className="h-5 w-5" />
                 Post Consultation - Test Orders
               </CardTitle>
-              <CardDescription>Assign tests to patients after consultation</CardDescription>
+              <CardDescription>
+                Assign tests to patients after consultation
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
                   <Label>Select Patient</Label>
-                  <Select onValueChange={(value) => setTestOrder({ ...testOrder, patientId: value })}>
+                  <Select
+                    onValueChange={(value) =>
+                      setTestOrder({ ...testOrder, patientId: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Choose patient" />
                     </SelectTrigger>
@@ -705,57 +1043,83 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label>Select Visit</Label>
-                  <Select onValueChange={(value) => setTestOrder({ ...testOrder, visitId: value })}>
+                  <Select
+                    onValueChange={(value) =>
+                      setTestOrder({ ...testOrder, visitId: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Choose visit" />
                     </SelectTrigger>
                     <SelectContent>
                       {visits.length === 0 ? (
-                        <SelectItem value="no-visits" disabled>No visits available</SelectItem>
+                        <SelectItem value="no-visits" disabled>
+                          No visits available
+                        </SelectItem>
                       ) : (
                         visits.map((visit) => {
-                          console.log('Visit data:', visit);
-                          console.log('Selected patientId:', testOrder.patientId);
+                          console.log("Visit data:", visit);
+                          console.log(
+                            "Selected patientId:",
+                            testOrder.patientId
+                          );
                           return (
-                        <SelectItem key={visit._id} value={visit._id}>
-                          {new Date(visit.createdAt).toLocaleDateString()} - {
-                            visit.doctor && typeof visit.doctor === 'object' && visit.doctor.name 
-                              ? visit.doctor.name 
-                              : (typeof visit.doctorId === 'object' && visit.doctorId && 'name' in visit.doctorId)
-                              ? (visit.doctorId as any).name
-                              : visit.doctorId
-                          }
-                        </SelectItem>
+                            <SelectItem key={visit._id} value={visit._id}>
+                              {new Date(visit.createdAt).toLocaleDateString()} -{" "}
+                              {visit.doctor &&
+                              typeof visit.doctor === "object" &&
+                              visit.doctor.name
+                                ? visit.doctor.name
+                                : typeof visit.doctorId === "object" &&
+                                  visit.doctorId &&
+                                  "name" in visit.doctorId
+                                ? (visit.doctorId as any).name
+                                : visit.doctorId}
+                            </SelectItem>
                           );
                         })
                       )}
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label>Referring Doctor</Label>
-                  <Select onValueChange={(value) => setTestOrder({ ...testOrder, referringDoctorId: value })}>
+                  <Select
+                    onValueChange={(value) =>
+                      setTestOrder({ ...testOrder, referringDoctorId: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Choose doctor" />
                     </SelectTrigger>
                     <SelectContent>
                       {doctors.map((doctor) => (
                         <SelectItem key={doctor._id} value={doctor._id}>
-                          {typeof doctor.name === 'object' ? JSON.stringify(doctor.name) : doctor.name} - {typeof doctor.specialization === 'object' ? JSON.stringify(doctor.specialization) : doctor.specialization}
+                          {typeof doctor.name === "object"
+                            ? JSON.stringify(doctor.name)
+                            : doctor.name}{" "}
+                          -{" "}
+                          {typeof doctor.specialization === "object"
+                            ? JSON.stringify(doctor.specialization)
+                            : doctor.specialization}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
-              
+
               <div className="space-y-2">
                 <Label>Payment Mode</Label>
-                <Select onValueChange={(value) => setTestOrder({ ...testOrder, paymentMode: value })}>
+                <Select
+                  onValueChange={(value) =>
+                    setTestOrder({ ...testOrder, paymentMode: value })
+                  }
+                >
                   <SelectTrigger className="w-48">
                     <SelectValue placeholder="Select payment mode" />
                   </SelectTrigger>
@@ -775,24 +1139,33 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                   ) : (
                     <div className="border rounded-lg p-4 max-h-64 overflow-y-auto">
                       {availableTests.map((test) => (
-                        <div key={test._id} className="flex items-center justify-between p-2 border-b last:border-b-0">
+                        <div
+                          key={test._id}
+                          className="flex items-center justify-between p-2 border-b last:border-b-0"
+                        >
                           <div>
                             <div className="font-medium">{test.testName}</div>
-                            <div className="text-sm text-muted-foreground">₹{test.price}</div>
+                            <div className="text-sm text-muted-foreground">
+                              ₹{test.price}
+                            </div>
                           </div>
                           <Button
                             size="sm"
                             onClick={() => addTestToOrder(test)}
-                            disabled={testOrder.tests.some(t => t.testId === test._id)}
+                            disabled={testOrder.tests.some(
+                              (t) => t.testId === test._id
+                            )}
                           >
-                            {testOrder.tests.some(t => t.testId === test._id) ? "Added" : "Add"}
+                            {testOrder.tests.some((t) => t.testId === test._id)
+                              ? "Added"
+                              : "Add"}
                           </Button>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label>Selected Tests ({testOrder.tests.length})</Label>
                   <div className="border rounded-lg p-4 max-h-64 overflow-y-auto">
@@ -803,10 +1176,15 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                     ) : (
                       <>
                         {testOrder.tests.map((test) => (
-                          <div key={test.testId} className="flex items-center justify-between p-2 border-b last:border-b-0">
+                          <div
+                            key={test.testId}
+                            className="flex items-center justify-between p-2 border-b last:border-b-0"
+                          >
                             <div>
                               <div className="font-medium">{test.testName}</div>
-                              <div className="text-sm text-muted-foreground">₹{test.price}</div>
+                              <div className="text-sm text-muted-foreground">
+                                ₹{test.price}
+                              </div>
                             </div>
                             <Button
                               size="sm"
@@ -819,7 +1197,11 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                         ))}
                         <div className="mt-4 pt-4 border-t">
                           <div className="text-lg font-semibold">
-                            Total: ₹{testOrder.tests.reduce((sum, test) => sum + test.price, 0)}
+                            Total: ₹
+                            {testOrder.tests.reduce(
+                              (sum, test) => sum + test.price,
+                              0
+                            )}
                           </div>
                         </div>
                       </>
@@ -827,10 +1209,16 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                   </div>
                 </div>
               </div>
-              
-              <Button 
+
+              <Button
                 onClick={handleSubmitTestOrder}
-                disabled={isSubmitting || !testOrder.patientId || !testOrder.visitId || !testOrder.referringDoctorId || testOrder.tests.length === 0}
+                disabled={
+                  isSubmitting ||
+                  !testOrder.patientId ||
+                  !testOrder.visitId ||
+                  !testOrder.referringDoctorId ||
+                  testOrder.tests.length === 0
+                }
                 className="w-full"
               >
                 {isSubmitting ? "Submitting..." : "Submit Test Order"}
@@ -856,35 +1244,45 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                   <Input
                     id="name"
                     value={newPatient.name}
-                    onChange={(e) => setNewPatient({ ...newPatient, name: e.target.value })}
+                    onChange={(e) =>
+                      setNewPatient({ ...newPatient, name: e.target.value })
+                    }
                     placeholder="Enter patient name"
                   />
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label htmlFor="age">Age *</Label>
                   <Input
                     id="age"
                     type="number"
                     value={newPatient.age}
-                    onChange={(e) => setNewPatient({ ...newPatient, age: e.target.value })}
+                    onChange={(e) =>
+                      setNewPatient({ ...newPatient, age: e.target.value })
+                    }
                     placeholder="Enter age"
                   />
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label htmlFor="dob">Date of Birth</Label>
                   <Input
                     id="dob"
                     type="date"
                     value={newPatient.dob}
-                    onChange={(e) => setNewPatient({ ...newPatient, dob: e.target.value })}
+                    onChange={(e) =>
+                      setNewPatient({ ...newPatient, dob: e.target.value })
+                    }
                   />
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label>Gender *</Label>
-                  <Select onValueChange={(value) => setNewPatient({ ...newPatient, gender: value })}>
+                  <Select
+                    onValueChange={(value) =>
+                      setNewPatient({ ...newPatient, gender: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select gender" />
                     </SelectTrigger>
@@ -895,31 +1293,41 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label htmlFor="contact">Contact Number *</Label>
                   <Input
                     id="contact"
                     value={newPatient.contact}
-                    onChange={(e) => setNewPatient({ ...newPatient, contact: e.target.value })}
+                    onChange={(e) =>
+                      setNewPatient({ ...newPatient, contact: e.target.value })
+                    }
                     placeholder="Enter phone number"
                   />
                 </div>
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="address">Address</Label>
                 <Textarea
                   id="address"
                   value={newPatient.address}
-                  onChange={(e) => setNewPatient({ ...newPatient, address: e.target.value })}
+                  onChange={(e) =>
+                    setNewPatient({ ...newPatient, address: e.target.value })
+                  }
                   placeholder="Enter patient address"
                 />
               </div>
-              
+
               <Button
                 onClick={handleRegisterPatient}
-                disabled={isSubmitting || !newPatient.name || !newPatient.age || !newPatient.gender || !newPatient.contact}
+                disabled={
+                  isSubmitting ||
+                  !newPatient.name ||
+                  !newPatient.age ||
+                  !newPatient.gender ||
+                  !newPatient.contact
+                }
                 className="w-full"
               >
                 {isSubmitting ? "Registering..." : "Register Patient"}
@@ -929,5 +1337,5 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
         </TabsContent>
       </Tabs>
     </div>
-  )
+  );
 }
