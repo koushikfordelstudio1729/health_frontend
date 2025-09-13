@@ -1,105 +1,153 @@
-"use client"
+/** @format */
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Plus, User, FileText, Users, Calendar } from "lucide-react"
-import { api } from "@/services/api"
+"use client";
+
+import { useState, useEffect } from "react";
+import { useSelector, useDispatch } from "react-redux";
+import { RootState, AppDispatch } from "@/store";
+import {
+  getPatientDetailsAsync,
+  clearPatientDetails,
+} from "@/store/slices/patientSlice";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Plus, User, FileText, Users, Calendar, Eye } from "lucide-react";
+import { api } from "@/services/api";
+import { patientService, PatientDetails } from "@/services/patientService";
 
 interface Patient {
-  _id: string
-  patientId: string
-  name: string
-  age: number
-  dob: string
-  gender: string
-  contact: string
-  address: string
-  branchId: string
-  registeredBy?: any
-  isActive: boolean
-  createdAt: string
-  updatedAt: string
+  _id: string;
+  patientId: string;
+  name: string;
+  age: number;
+  dob: string;
+  gender: string;
+  contact: string;
+  address: string;
+  branchId: string;
+  registeredBy?: any;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 interface Doctor {
-  _id: string
-  doctorId: string
-  name: string
-  specialization: string
-  contact: string
-  email: string
-  consultationFee: number
-  commissionRate: number
-  availableBranches: string[]
-  isActive: boolean
+  _id: string;
+  doctorId: string;
+  name: string;
+  specialization: string;
+  contact: string;
+  email: string;
+  consultationFee: number;
+  commissionRate: number;
+  availableBranches: string[];
+  isActive: boolean;
 }
 
 interface Visit {
-  _id: string
-  patientId: string
-  doctorId: string
-  visitType: string
-  consultationFee: number
-  paymentMode: string
-  paymentStatus: string
-  branchId: string
-  createdAt: string
-  updatedAt: string
-  patient?: Patient
-  doctor?: Doctor
+  _id: string;
+  patientId: string;
+  doctorId: string;
+  visitType: string;
+  consultationFee: number;
+  paymentMode: string;
+  paymentStatus: string;
+  branchId: string;
+  createdAt: string;
+  updatedAt: string;
+  patient?: Patient;
+  doctor?: Doctor;
 }
 
 interface Test {
-  _id: string
-  testId: string
-  testName: string
-  price: number
-  category: string
-  isActive: boolean
+  _id: string;
+  testId: string;
+  testName: string;
+  price: number;
+  category: string;
+  isActive: boolean;
 }
 
 interface TestOrderItem {
-  testId: string
-  testName: string
-  price: number
+  testId: string;
+  testName: string;
+  price: number;
 }
 
 interface OPDManagementProps {
-  selectedBranch: string
-  userRole: string
+  selectedBranch: string;
+  userRole: string;
 }
 
-export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) {
-  const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
-  const [activeTab, setActiveTab] = useState("patients")
-  
+export function OPDManagement({
+  selectedBranch,
+  userRole,
+}: OPDManagementProps) {
+  const dispatch = useDispatch<AppDispatch>();
+  const {
+    patientDetails,
+    isLoading: patientDetailsLoading,
+    error: patientDetailsError,
+  } = useSelector((state: RootState) => state.patients);
+  const branchName =
+    localStorage.getItem("selected_branch_name") || selectedBranch;
+  const [activeTab, setActiveTab] = useState("patients");
+
+  // State for patient details dialog
+  const [patientDetailsOpen, setPatientDetailsOpen] = useState(false);
+
   // State for patients
-  const [patients, setPatients] = useState<Patient[]>([])
-  const [patientsLoading, setPatientsLoading] = useState(false)
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [patientsLoading, setPatientsLoading] = useState(false);
   const [patientsPagination, setPatientsPagination] = useState({
     currentPage: 1,
     totalPages: 1,
     totalItems: 0,
     hasNextPage: false,
-    hasPrevPage: false
-  })
-  
+    hasPrevPage: false,
+  });
+
   // State for doctors
-  const [doctors, setDoctors] = useState<Doctor[]>([])
-  const [doctorsLoading, setDoctorsLoading] = useState(false)
-  
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(false);
+
   // State for visits
-  const [visits, setVisits] = useState<Visit[]>([])
-  const [visitsLoading, setVisitsLoading] = useState(false)
-  
+  const [visits, setVisits] = useState<Visit[]>([]);
+  const [visitsLoading, setVisitsLoading] = useState(false);
+
   // New patient form state
   const [newPatient, setNewPatient] = useState({
     name: "",
@@ -107,120 +155,149 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
     dob: "",
     gender: "",
     contact: "",
-    address: ""
-  })
-  
+    address: "",
+  });
+
   // New visit form state
   const [newVisit, setNewVisit] = useState({
     patientId: "",
     doctorId: "",
     visitType: "CONSULTATION",
     consultationFee: 600,
-    paymentMode: "CASH"
-  })
-  
+    paymentMode: "CASH",
+  });
+
   // Post consultation state
-  const [availableTests, setAvailableTests] = useState<Test[]>([])
-  const [testsLoading, setTestsLoading] = useState(false)
+  const [availableTests, setAvailableTests] = useState<Test[]>([]);
+  const [testsLoading, setTestsLoading] = useState(false);
   const [testOrder, setTestOrder] = useState({
     patientId: "",
     visitId: "",
     referringDoctorId: "",
     tests: [] as TestOrderItem[],
-    paymentMode: "CASH"
-  })
-  
-  const [isSubmitting, setIsSubmitting] = useState(false)
+    paymentMode: "CASH",
+  });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Fetch patients by branch
   const fetchPatients = async (page = 1) => {
     try {
-      console.log('Fetching patients for branch:', selectedBranch, 'page:', page)
-      setPatientsLoading(true)
-      const response = await api.get(`/api/opd/branches/${selectedBranch}/patients?page=${page}&limit=10`)
-      console.log('Patients fetch response:', response.data)
+      console.log(
+        "Fetching patients for branch:",
+        selectedBranch,
+        "page:",
+        page
+      );
+      setPatientsLoading(true);
+      const response = await api.get(
+        `/api/opd/branches/${selectedBranch}/patients?page=${page}&limit=10`
+      );
+      console.log("Patients fetch response:", response.data);
       if (response.data.success) {
-        setPatients(response.data.data)
+        setPatients(response.data.data);
         // Map the pagination structure to match our current state
-        const pagination = response.data.pagination
+        const pagination = response.data.pagination;
         setPatientsPagination({
           currentPage: pagination.page,
           totalPages: pagination.totalPages,
           totalItems: pagination.total,
           hasNextPage: pagination.page < pagination.totalPages,
-          hasPrevPage: pagination.page > 1
-        })
+          hasPrevPage: pagination.page > 1,
+        });
       }
     } catch (error: any) {
-      console.error('Error fetching patients:', error)
-      console.error('Error response:', error.response)
+      console.error("Error fetching patients:", error);
+      console.error("Error response:", error.response);
     } finally {
-      setPatientsLoading(false)
+      setPatientsLoading(false);
     }
-  }
+  };
 
   // Fetch doctors by branch
   const fetchDoctors = async () => {
     try {
-      console.log('Fetching doctors for branch:', selectedBranch)
-      setDoctorsLoading(true)
-      const response = await api.get(`/api/admin/doctors?branchId=${selectedBranch}`)
-      console.log('Doctors fetch response:', response.data)
+      console.log("Fetching doctors for branch:", selectedBranch);
+      setDoctorsLoading(true);
+      const response = await api.get(
+        `/api/admin/doctors?branchId=${selectedBranch}`
+      );
+      console.log("Doctors fetch response:", response.data);
       if (response.data.success) {
-        console.log('Branch doctors from API:', response.data.data)
-        setDoctors(response.data.data)
+        console.log("Branch doctors from API:", response.data.data);
+        setDoctors(response.data.data);
       }
     } catch (error: any) {
-      console.error('Error fetching doctors:', error)
-      console.error('Error response:', error.response)
-      console.error('Error status:', error.response?.status)
-      console.error('Error data:', error.response?.data)
+      console.error("Error fetching doctors:", error);
+      console.error("Error response:", error.response);
+      console.error("Error status:", error.response?.status);
+      console.error("Error data:", error.response?.data);
     } finally {
-      setDoctorsLoading(false)
+      setDoctorsLoading(false);
     }
-  }
+  };
 
   // Fetch visits by branch
   const fetchVisits = async () => {
     try {
-      console.log('Fetching visits for branch:', selectedBranch)
-      setVisitsLoading(true)
-      const response = await api.get(`/api/opd/visits?branchId=${selectedBranch}`)
-      console.log('Visits fetch response:', response.data)
+      console.log("Fetching visits for branch:", selectedBranch);
+      setVisitsLoading(true);
+      const response = await api.get(
+        `/api/opd/visits?branchId=${selectedBranch}`
+      );
+      console.log("Visits fetch response:", response.data);
       if (response.data.success) {
-        setVisits(response.data.data)
+        setVisits(response.data.data);
       }
     } catch (error) {
-      console.error('Error fetching visits:', error)
+      console.error("Error fetching visits:", error);
     } finally {
-      setVisitsLoading(false)
+      setVisitsLoading(false);
     }
-  }
+  };
+
+  // Handle viewing patient details
+  const handleViewPatientDetails = async (patientId: string) => {
+    console.log("Viewing patient details for ID:", patientId);
+    setPatientDetailsOpen(true);
+    dispatch(getPatientDetailsAsync(patientId));
+  };
+
+  // Handle closing patient details dialog
+  const handleClosePatientDetails = () => {
+    setPatientDetailsOpen(false);
+    dispatch(clearPatientDetails());
+  };
 
   // Register new patient
   const handleRegisterPatient = async () => {
-    console.log('Register patient called with data:', newPatient)
-    console.log('Selected branch:', selectedBranch)
-    
-    if (!newPatient.name || !newPatient.age || !newPatient.gender || !newPatient.contact) {
-      alert('Please fill in all required fields')
-      return
+    console.log("Register patient called with data:", newPatient);
+    console.log("Selected branch:", selectedBranch);
+
+    if (
+      !newPatient.name ||
+      !newPatient.age ||
+      !newPatient.gender ||
+      !newPatient.contact
+    ) {
+      alert("Please fill in all required fields");
+      return;
     }
 
     try {
-      setIsSubmitting(true)
+      setIsSubmitting(true);
       const patientData = {
         ...newPatient,
         age: Number(newPatient.age),
-        branchId: selectedBranch
-      }
-      
-      console.log('Sending patient data:', patientData)
-      console.log('API base URL:', api.defaults.baseURL)
-      
-      const response = await api.post('/api/opd/patients', patientData)
-      console.log('Patient registration response:', response.data)
-      
+        branchId: selectedBranch,
+      };
+
+      console.log("Sending patient data:", patientData);
+      console.log("API base URL:", api.defaults.baseURL);
+
+      const response = await api.post("/api/opd/patients", patientData);
+      console.log("Patient registration response:", response.data);
+
       if (response.data.success) {
         setNewPatient({
           name: "",
@@ -228,103 +305,117 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
           dob: "",
           gender: "",
           contact: "",
-          address: ""
-        })
-        fetchPatients() // Refresh patients list
-        alert('Patient registered successfully!')
+          address: "",
+        });
+        fetchPatients(); // Refresh patients list
+        alert("Patient registered successfully!");
       }
     } catch (error: any) {
-      console.error('Error registering patient:', error)
-      console.error('Error response:', error.response)
-      console.error('Error config:', error.config)
-      alert(error.response?.data?.message || 'Failed to register patient')
+      console.error("Error registering patient:", error);
+      console.error("Error response:", error.response);
+      console.error("Error config:", error.config);
+      alert(error.response?.data?.message || "Failed to register patient");
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
-  }
+  };
 
   // Create new visit
   const handleCreateVisit = async () => {
-    console.log('Create visit called with data:', newVisit)
-    
+    console.log("Create visit called with data:", newVisit);
+
     if (!newVisit.patientId || !newVisit.doctorId) {
-      alert('Please select both patient and doctor')
-      return
+      alert("Please select both patient and doctor");
+      return;
     }
 
     try {
-      setIsSubmitting(true)
-      
+      setIsSubmitting(true);
+
       // Find the selected patient to get their patientId
-      const selectedPatient = patients.find(p => p._id === newVisit.patientId)
-      
+      const selectedPatient = patients.find(
+        (p) => p._id === newVisit.patientId
+      );
+
       const visitData = {
         ...newVisit,
         patientId: selectedPatient?.patientId || newVisit.patientId, // Use formatted patientId
-        branchId: selectedBranch
-      }
-      
-      console.log('Sending visit data:', visitData)
-      
-      const response = await api.post('/api/opd/visits', visitData)
-      console.log('Visit creation response:', response.data)
-      
+        branchId: selectedBranch,
+      };
+
+      console.log("Sending visit data:", visitData);
+
+      const response = await api.post("/api/opd/visits", visitData);
+      console.log("Visit creation response:", response.data);
+
       if (response.data.success) {
         setNewVisit({
           patientId: "",
           doctorId: "",
           visitType: "CONSULTATION",
           consultationFee: 600,
-          paymentMode: "CASH"
-        })
-        fetchVisits() // Refresh visits list
-        alert('Visit created successfully!')
+          paymentMode: "CASH",
+        });
+        fetchVisits(); // Refresh visits list
+        alert("Visit created successfully!");
       }
     } catch (error: any) {
-      console.error('Error creating visit:', error)
-      console.error('Error response:', error.response)
-      alert(error.response?.data?.message || 'Failed to create visit')
+      console.error("Error creating visit:", error);
+      console.error("Error response:", error.response);
+      alert(error.response?.data?.message || "Failed to create visit");
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
-  }
+  };
 
   // Update payment status
   const handleUpdatePaymentStatus = async (visitId: string, status: string) => {
     try {
       const response = await api.put(`/api/opd/visits/${visitId}`, {
-        paymentStatus: status
-      })
+        paymentStatus: status,
+      });
       if (response.data.success) {
-        fetchVisits() // Refresh visits list
-        alert('Payment status updated successfully!')
+        fetchVisits(); // Refresh visits list
+        alert("Payment status updated successfully!");
       }
     } catch (error: any) {
-      console.error('Error updating payment status:', error)
-      alert(error.response?.data?.message || 'Failed to update payment status')
+      console.error("Error updating payment status:", error);
+      alert(error.response?.data?.message || "Failed to update payment status");
     }
-  }
+  };
 
   // Handle print bill
   const handlePrintBill = (visit: Visit) => {
     // Extract patient name safely
     const getPatientName = () => {
-      if (visit.patient && typeof visit.patient === 'object' && 'name' in visit.patient) {
-        return visit.patient.name
+      if (
+        visit.patient &&
+        typeof visit.patient === "object" &&
+        "name" in visit.patient
+      ) {
+        return visit.patient.name;
       }
-      return visit.patientId || 'Unknown Patient'
-    }
+      return visit.patientId || "Unknown Patient";
+    };
 
-    // Extract doctor name safely  
+    // Extract doctor name safely
     const getDoctorName = () => {
-      if (visit.doctor && typeof visit.doctor === 'object' && 'name' in visit.doctor) {
-        return visit.doctor.name
+      if (
+        visit.doctor &&
+        typeof visit.doctor === "object" &&
+        "name" in visit.doctor
+      ) {
+        return visit.doctor.name;
       }
-      if (visit.doctorId && typeof visit.doctorId === 'object' && 'name' in visit.doctorId) {
-        return (visit.doctorId as any).name
+      if (
+        visit.doctorId &&
+        typeof visit.doctorId === "object" &&
+        "name" in visit.doctorId
+      ) {
+        return (visit.doctorId as any).name;
       }
-      return visit.doctorId || 'Unknown Doctor'
-    }
+      return visit.doctorId || "Unknown Doctor";
+    };
     // Generate bill content
     const billContent = `
       <!DOCTYPE html>
@@ -460,7 +551,9 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
             <div class="bill-content">
               <div class="header">
                 <h2>⚕️ HEAL DIAGNOSTIC CENTER ⚕️</h2>
-                <p><strong>Branch:</strong> ${localStorage.getItem('selected_branch_name') || 'Main Branch'}</p>
+                <p><strong>Branch:</strong> ${
+                  localStorage.getItem("selected_branch_name") || "Main Branch"
+                }</p>
                 <p><strong>Address:</strong> 123 Medical Street, Health City - 123456</p>
                 <p><strong>Phone:</strong> +91-XXXXXXXXXX | <strong>Email:</strong> info@healdiagnostic.com</p>
                 <p style="margin-top: 8px; font-weight: bold;">Medical Consultation Bill</p>
@@ -471,21 +564,31 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
               <div class="detail-section">
                 <h4>Patient Information</h4>
                 <div><span class="label">Name:</span> ${getPatientName()}</div>
-                <div><span class="label">Bill No:</span> #${visit._id.slice(-8).toUpperCase()}</div>
-                <div><span class="label">Visit Date:</span> ${new Date(visit.createdAt).toLocaleDateString()}</div>
+                <div><span class="label">Bill No:</span> #${visit._id
+                  .slice(-8)
+                  .toUpperCase()}</div>
+                <div><span class="label">Visit Date:</span> ${new Date(
+                  visit.createdAt
+                ).toLocaleDateString()}</div>
               </div>
               
               <div class="detail-section">
                 <h4>Doctor Information</h4>
                 <div><span class="label">Doctor:</span> ${getDoctorName()}</div>
-                <div><span class="label">Visit Type:</span> ${visit.visitType}</div>
+                <div><span class="label">Visit Type:</span> ${
+                  visit.visitType
+                }</div>
                 <div><span class="label">Department:</span> General Medicine</div>
               </div>
               
               <div class="detail-section">
                 <h4>Payment Information</h4>
-                <div><span class="label">Payment Mode:</span> ${visit.paymentMode}</div>
-                <div><span class="label">Payment Status:</span> ${visit.paymentStatus}</div>
+                <div><span class="label">Payment Mode:</span> ${
+                  visit.paymentMode
+                }</div>
+                <div><span class="label">Payment Status:</span> ${
+                  visit.paymentStatus
+                }</div>
                 <div><span class="label">Bill Status:</span> Generated</div>
               </div>
             </div>
@@ -515,55 +618,67 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
           </div>
         </body>
       </html>
-    `
-    
+    `;
+
     // Create a hidden iframe for printing
-    const iframe = document.createElement('iframe')
-    iframe.style.position = 'absolute'
-    iframe.style.top = '-10000px'
-    iframe.style.left = '-10000px'
-    document.body.appendChild(iframe)
-    
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "absolute";
+    iframe.style.top = "-10000px";
+    iframe.style.left = "-10000px";
+    document.body.appendChild(iframe);
+
     // Write content to iframe and print
     if (iframe.contentWindow) {
-      iframe.contentWindow.document.open()
-      iframe.contentWindow.document.write(billContent)
-      iframe.contentWindow.document.close()
-      
+      iframe.contentWindow.document.open();
+      iframe.contentWindow.document.write(billContent);
+      iframe.contentWindow.document.close();
+
       // Print after content loads
       iframe.onload = () => {
         if (iframe.contentWindow) {
-          iframe.contentWindow.focus()
-          iframe.contentWindow.print()
-          
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+
           // Remove iframe after printing
           setTimeout(() => {
-            document.body.removeChild(iframe)
-          }, 1000)
+            document.body.removeChild(iframe);
+          }, 1000);
         }
-      }
+      };
     }
-  }
+  };
 
   // Handle print blank prescription
   const handlePrintBlankPrescription = (visit: Visit) => {
     // Extract patient and doctor names safely
     const getPatientName = () => {
-      if (visit.patient && typeof visit.patient === 'object' && 'name' in visit.patient) {
-        return visit.patient.name
+      if (
+        visit.patient &&
+        typeof visit.patient === "object" &&
+        "name" in visit.patient
+      ) {
+        return visit.patient.name;
       }
-      return visit.patientId || 'Patient Name'
-    }
+      return visit.patientId || "Patient Name";
+    };
 
     const getDoctorName = () => {
-      if (visit.doctor && typeof visit.doctor === 'object' && 'name' in visit.doctor) {
-        return visit.doctor.name
+      if (
+        visit.doctor &&
+        typeof visit.doctor === "object" &&
+        "name" in visit.doctor
+      ) {
+        return visit.doctor.name;
       }
-      if (visit.doctorId && typeof visit.doctorId === 'object' && 'name' in visit.doctorId) {
-        return (visit.doctorId as any).name
+      if (
+        visit.doctorId &&
+        typeof visit.doctorId === "object" &&
+        "name" in visit.doctorId
+      ) {
+        return (visit.doctorId as any).name;
       }
-      return visit.doctorId || 'Doctor Name'
-    }
+      return visit.doctorId || "Doctor Name";
+    };
 
     // Generate prescription content
     const prescriptionContent = `
@@ -726,7 +841,9 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
             <div class="header">
               <h1>⚕️ HEAL DIAGNOSTIC CENTER ⚕️</h1>
               <h2>Medical Prescription</h2>
-              <p><strong>Branch:</strong> ${localStorage.getItem('selected_branch_name') || 'Main Branch'}</p>
+              <p><strong>Branch:</strong> ${
+                localStorage.getItem("selected_branch_name") || "Main Branch"
+              }</p>
               <p><strong>Address:</strong> 123 Medical Street, Health City - 123456</p>
               <p><strong>Phone:</strong> +91-XXXXXXXXXX | <strong>Email:</strong> info@healdiagnostic.com</p>
               <p><strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
@@ -735,15 +852,29 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
             <div class="patient-info">
               <div>
                 <div><span class="label">Patient Name:</span> ${getPatientName()}</div>
-                <div><span class="label">Age:</span> ${visit.patient?.age || '__'} years</div>
-                <div><span class="label">Gender:</span> ${visit.patient?.gender || 'M/F'}</div>
-                <div><span class="label">Contact:</span> ${visit.patient?.contact || '+91-__________'}</div>
+                <div><span class="label">Age:</span> ${
+                  visit.patient?.age || "__"
+                } years</div>
+                <div><span class="label">Gender:</span> ${
+                  visit.patient?.gender || "M/F"
+                }</div>
+                <div><span class="label">Contact:</span> ${
+                  visit.patient?.contact || "+91-__________"
+                }</div>
               </div>
               <div>
-                <div><span class="label">Patient ID:</span> ${visit.patientId}</div>
-                <div><span class="label">Visit Date:</span> ${new Date(visit.createdAt).toLocaleDateString()}</div>
-                <div><span class="label">Visit Type:</span> ${visit.visitType}</div>
-                <div><span class="label">Prescription No:</span> RX${visit._id.slice(-6).toUpperCase()}</div>
+                <div><span class="label">Patient ID:</span> ${
+                  visit.patientId
+                }</div>
+                <div><span class="label">Visit Date:</span> ${new Date(
+                  visit.createdAt
+                ).toLocaleDateString()}</div>
+                <div><span class="label">Visit Type:</span> ${
+                  visit.visitType
+                }</div>
+                <div><span class="label">Prescription No:</span> RX${visit._id
+                  .slice(-6)
+                  .toUpperCase()}</div>
               </div>
             </div>
             
@@ -774,137 +905,149 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
           </div>
         </body>
       </html>
-    `
-    
+    `;
+
     // Create a hidden iframe for printing
-    const iframe = document.createElement('iframe')
-    iframe.style.position = 'absolute'
-    iframe.style.top = '-10000px'
-    iframe.style.left = '-10000px'
-    document.body.appendChild(iframe)
-    
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "absolute";
+    iframe.style.top = "-10000px";
+    iframe.style.left = "-10000px";
+    document.body.appendChild(iframe);
+
     // Write content to iframe and print
     if (iframe.contentWindow) {
-      iframe.contentWindow.document.open()
-      iframe.contentWindow.document.write(prescriptionContent)
-      iframe.contentWindow.document.close()
-      
+      iframe.contentWindow.document.open();
+      iframe.contentWindow.document.write(prescriptionContent);
+      iframe.contentWindow.document.close();
+
       // Print after content loads
       iframe.onload = () => {
         if (iframe.contentWindow) {
-          iframe.contentWindow.focus()
-          iframe.contentWindow.print()
-          
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+
           // Remove iframe after printing
           setTimeout(() => {
-            document.body.removeChild(iframe)
-          }, 1000)
+            document.body.removeChild(iframe);
+          }, 1000);
         }
-      }
+      };
     }
-  }
+  };
 
   // Fetch available tests
   const fetchTests = async () => {
     try {
-      setTestsLoading(true)
-      const response = await api.get('/api/admin/tests')
+      setTestsLoading(true);
+      const response = await api.get("/api/admin/tests");
       if (response.data.success) {
-        setAvailableTests(response.data.data.filter((test: Test) => test.isActive))
+        setAvailableTests(
+          response.data.data.filter((test: Test) => test.isActive)
+        );
       }
     } catch (error) {
-      console.error('Error fetching tests:', error)
+      console.error("Error fetching tests:", error);
     } finally {
-      setTestsLoading(false)
+      setTestsLoading(false);
     }
-  }
+  };
 
   // Submit test order
   const handleSubmitTestOrder = async () => {
-    if (!testOrder.patientId || !testOrder.visitId || !testOrder.referringDoctorId || testOrder.tests.length === 0) {
-      alert('Please fill in all required fields and select at least one test')
-      return
+    if (
+      !testOrder.patientId ||
+      !testOrder.visitId ||
+      !testOrder.referringDoctorId ||
+      testOrder.tests.length === 0
+    ) {
+      alert("Please fill in all required fields and select at least one test");
+      return;
     }
 
     try {
-      setIsSubmitting(true)
-      
+      setIsSubmitting(true);
+
       // Find the selected patient to get their formatted patientId
-      const selectedPatient = patients.find(p => p._id === testOrder.patientId)
-      
+      const selectedPatient = patients.find(
+        (p) => p._id === testOrder.patientId
+      );
+
       const orderData = {
         ...testOrder,
         patientId: selectedPatient?.patientId || testOrder.patientId, // Use formatted patientId
-        branchId: selectedBranch
-      }
-      
-      const response = await api.post('/api/opd/test-orders', orderData)
-      
+        branchId: selectedBranch,
+      };
+
+      const response = await api.post("/api/opd/test-orders", orderData);
+
       if (response.data.success) {
         setTestOrder({
           patientId: "",
           visitId: "",
           referringDoctorId: "",
           tests: [],
-          paymentMode: "CASH"
-        })
-        alert('Test order submitted successfully!')
+          paymentMode: "CASH",
+        });
+        alert("Test order submitted successfully!");
       }
     } catch (error: any) {
-      console.error('Error submitting test order:', error)
-      alert(error.response?.data?.message || 'Failed to submit test order')
+      console.error("Error submitting test order:", error);
+      alert(error.response?.data?.message || "Failed to submit test order");
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
-  }
+  };
 
   // Add test to order
   const addTestToOrder = (test: Test) => {
-    const exists = testOrder.tests.find(t => t.testId === test._id)
+    const exists = testOrder.tests.find((t) => t.testId === test._id);
     if (!exists) {
       setTestOrder({
         ...testOrder,
-        tests: [...testOrder.tests, {
-          testId: test._id,
-          testName: test.testName,
-          price: test.price
-        }]
-      })
+        tests: [
+          ...testOrder.tests,
+          {
+            testId: test._id,
+            testName: test.testName,
+            price: test.price,
+          },
+        ],
+      });
     }
-  }
+  };
 
   // Remove test from order
   const removeTestFromOrder = (testId: string) => {
     setTestOrder({
       ...testOrder,
-      tests: testOrder.tests.filter(t => t.testId !== testId)
-    })
-  }
+      tests: testOrder.tests.filter((t) => t.testId !== testId),
+    });
+  };
 
   useEffect(() => {
-    console.log('OPD Management component loaded')
-    console.log('Selected branch:', selectedBranch)
-    console.log('User role:', userRole)
-    console.log('API base URL:', api.defaults.baseURL)
-    
+    console.log("OPD Management component loaded");
+    console.log("Selected branch:", selectedBranch);
+    console.log("User role:", userRole);
+    console.log("API base URL:", api.defaults.baseURL);
+
     // Test API connectivity
     const testAPI = async () => {
       try {
-        console.log('Testing API connectivity...')
-        const response = await api.get('/api/admin/doctors')
-        console.log('API test successful:', response.status)
+        console.log("Testing API connectivity...");
+        const response = await api.get("/api/admin/doctors");
+        console.log("API test successful:", response.status);
       } catch (error: any) {
-        console.error('API test failed:', error)
-        console.error('Is your backend running on the correct port?')
+        console.error("API test failed:", error);
+        console.error("Is your backend running on the correct port?");
       }
-    }
-    
-    testAPI()
-    fetchPatients()
-    fetchDoctors()
-    fetchVisits()
-    fetchTests()
-  }, [selectedBranch])
+    };
+
+    testAPI();
+    fetchPatients();
+    fetchDoctors();
+    fetchVisits();
+    fetchTests();
+  }, [selectedBranch]);
 
   return (
     <div className="space-y-6">
@@ -959,6 +1102,7 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                         <TableHead>Contact</TableHead>
                         <TableHead>Registered Date</TableHead>
                         <TableHead>Status</TableHead>
+                        <TableHead>Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -982,6 +1126,22 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                             >
                               {patient.isActive ? "Active" : "Inactive"}
                             </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                handleViewPatientDetails(patient._id)
+                              }
+                              className="text-xs sm:text-sm"
+                            >
+                              <Eye className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+                              <span className="hidden sm:inline">
+                                View Details
+                              </span>
+                              <span className="sm:hidden">View</span>
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1262,7 +1422,9 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                               <Button
                                 size="sm"
                                 variant="default"
-                                onClick={() => handlePrintBlankPrescription(visit)}
+                                onClick={() =>
+                                  handlePrintBlankPrescription(visit)
+                                }
                                 className="bg-green-600 hover:bg-green-700"
                               >
                                 📝 Prescription
@@ -1605,6 +1767,264 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Patient Details Dialog */}
+      <Dialog open={patientDetailsOpen} onOpenChange={setPatientDetailsOpen}>
+        <DialogContent className="  sm:max-w-7xl h-[90vh] max-h-[90vh] overflow-hidden flex flex-col p-0 !w-[98vw] !max-w-7xl">
+          <DialogHeader className="px-4 py-3 sm:px-6 sm:py-4 border-b">
+            <DialogTitle className="text-lg sm:text-xl">
+              Patient Details
+            </DialogTitle>
+            <DialogDescription className="text-sm">
+              Comprehensive information about the selected patient
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
+            {patientDetailsLoading ? (
+              <div className="text-center py-8">Loading patient details...</div>
+            ) : patientDetailsError ? (
+              <div className="text-center py-8 text-red-500">
+                Error: {patientDetailsError}
+              </div>
+            ) : patientDetails ? (
+              <div className="space-y-4 sm:space-y-6">
+                {/* Patient Information */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base sm:text-lg">
+                      Patient Information
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                    <div>
+                      <Label className="text-sm font-medium">Patient ID</Label>
+                      <p className="text-sm text-muted-foreground">
+                        {patientDetails.patient.patientId}
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">Name</Label>
+                      <p className="text-sm text-muted-foreground">
+                        {patientDetails.patient.name}
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">Age</Label>
+                      <p className="text-sm text-muted-foreground">
+                        {patientDetails.patient.age} years
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">
+                        Date of Birth
+                      </Label>
+                      <p className="text-sm text-muted-foreground">
+                        {new Date(
+                          patientDetails.patient.dob
+                        ).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">Gender</Label>
+                      <p className="text-sm text-muted-foreground">
+                        {patientDetails.patient.gender}
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">Contact</Label>
+                      <p className="text-sm text-muted-foreground">
+                        {patientDetails.patient.contact}
+                      </p>
+                    </div>
+                    <div className="sm:col-span-2 lg:col-span-3">
+                      <Label className="text-sm font-medium">Address</Label>
+                      <p className="text-sm text-muted-foreground break-words">
+                        {patientDetails.patient.address}
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">
+                        Registered By
+                      </Label>
+                      <p className="text-sm text-muted-foreground">
+                        {patientDetails.patient.registeredBy?.name || "Unknown"}
+                        ({patientDetails.patient.registeredBy?.userId || "N/A"})
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">
+                        Registration Date
+                      </Label>
+                      <p className="text-sm text-muted-foreground">
+                        {new Date(
+                          patientDetails.patient.createdAt
+                        ).toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">Status</Label>
+                      <Badge
+                        variant={
+                          patientDetails.patient.isActive
+                            ? "default"
+                            : "secondary"
+                        }
+                      >
+                        {patientDetails.patient.isActive
+                          ? "Active"
+                          : "Inactive"}
+                      </Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Summary Statistics */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base sm:text-lg">
+                      Summary
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+                    <div className="text-center p-3 sm:p-4 border rounded-lg">
+                      <div className="text-xl sm:text-2xl font-bold text-blue-600">
+                        {patientDetails.summary.totalVisits}
+                      </div>
+                      <Label className="text-xs sm:text-sm">Total Visits</Label>
+                    </div>
+                    <div className="text-center p-3 sm:p-4 border rounded-lg">
+                      <div className="text-xl sm:text-2xl font-bold text-green-600">
+                        {patientDetails.summary.totalOrders}
+                      </div>
+                      <Label className="text-xs sm:text-sm">Total Orders</Label>
+                    </div>
+                    <div className="text-center p-3 sm:p-4 border rounded-lg">
+                      <div className="text-xl sm:text-2xl font-bold text-orange-600">
+                        {patientDetails.summary.pendingOrders}
+                      </div>
+                      <Label className="text-xs sm:text-sm">
+                        Pending Orders
+                      </Label>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Recent Visits */}
+                {patientDetails.recentVisits.length > 0 && (
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-base sm:text-lg">
+                        Recent Visits
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {patientDetails.recentVisits.map(
+                          (visit: any, index: number) => (
+                            <div
+                              key={index}
+                              className="border rounded-lg p-3 sm:p-4"
+                            >
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 text-sm">
+                                <div>
+                                  <Label className="font-medium">Date:</Label>
+                                  <p>
+                                    {new Date(
+                                      visit.createdAt
+                                    ).toLocaleDateString()}
+                                  </p>
+                                </div>
+                                <div>
+                                  <Label className="font-medium">Doctor:</Label>
+                                  <p>{visit.doctorName || "N/A"}</p>
+                                </div>
+                                <div>
+                                  <Label className="font-medium">Type:</Label>
+                                  <p>{visit.visitType || "N/A"}</p>
+                                </div>
+                                <div>
+                                  <Label className="font-medium">Fee:</Label>
+                                  <p>₹{visit.consultationFee || 0}</p>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Recent Orders */}
+                {patientDetails.recentOrders.length > 0 && (
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-base sm:text-lg">
+                        Recent Orders
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {patientDetails.recentOrders.map(
+                          (order: any, index: number) => (
+                            <div
+                              key={index}
+                              className="border rounded-lg p-3 sm:p-4"
+                            >
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 text-sm">
+                                <div>
+                                  <Label className="font-medium">
+                                    Order ID:
+                                  </Label>
+                                  <p>{order.orderId || "N/A"}</p>
+                                </div>
+                                <div>
+                                  <Label className="font-medium">Date:</Label>
+                                  <p>
+                                    {new Date(
+                                      order.createdAt
+                                    ).toLocaleDateString()}
+                                  </p>
+                                </div>
+                                <div>
+                                  <Label className="font-medium">Status:</Label>
+                                  <Badge
+                                    variant={
+                                      order.status === "completed"
+                                        ? "default"
+                                        : "secondary"
+                                    }
+                                  >
+                                    {order.status || "N/A"}
+                                  </Badge>
+                                </div>
+                                <div>
+                                  <Label className="font-medium">Amount:</Label>
+                                  <p>₹{order.amount || 0}</p>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="border-t px-4 py-3 sm:px-6 sm:py-4 flex justify-end">
+            <Button
+              onClick={handleClosePatientDetails}
+              className="w-full sm:w-auto"
+            >
+              Close
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

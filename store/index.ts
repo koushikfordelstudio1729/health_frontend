@@ -3,6 +3,7 @@ import userManagementReducer from './slices/userManagementSlice'
 import authReducer from './slices/authSlice'
 import branchReducer from './slices/branchSlice'
 import doctorReducer from './slices/doctorSlice'
+import patientReducer from './slices/patientSlice'
 
 export const store = configureStore({
   reducer: {
@@ -10,6 +11,7 @@ export const store = configureStore({
     auth: authReducer,
     branches: branchReducer,
     doctors: doctorReducer,
+    patients: patientReducer,
   },
 })
 
