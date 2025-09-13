@@ -199,6 +199,27 @@ export const sendStockAlertsAsync = createAsyncThunk<
   }
 })
 
+export const sendStockAlertsByBranchAsync = createAsyncThunk<
+  { itemsAlerted: number; staffNotified: number },
+  string,
+  { rejectValue: string }
+>('inventory/sendAlertsByBranch', async (branchId, { rejectWithValue }) => {
+  try {
+    console.log('Sending stock alerts for branch:', branchId)
+    const response = await inventoryService.sendAlertsByBranch(branchId)
+    
+    if (response.success) {
+      return response.data
+    } else {
+      return rejectWithValue(response.message)
+    }
+  } catch (error: any) {
+    console.error('Send stock alerts by branch error:', error)
+    const errorMessage = error.response?.data?.message || error.message || 'Failed to send stock alerts'
+    return rejectWithValue(errorMessage)
+  }
+})
+
 export const fetchInventoryReportAsync = createAsyncThunk<
   InventoryReport,
   { startDate?: string; endDate?: string } | undefined,
@@ -435,6 +456,21 @@ const inventorySlice = createSlice({
         // You could show a success message here or update some state
       })
       .addCase(sendStockAlertsAsync.rejected, (state, action) => {
+        state.isSendingAlerts = false
+        state.error = action.payload || 'Failed to send stock alerts'
+      })
+      
+      // Send stock alerts by branch
+      .addCase(sendStockAlertsByBranchAsync.pending, (state) => {
+        state.isSendingAlerts = true
+        state.error = null
+      })
+      .addCase(sendStockAlertsByBranchAsync.fulfilled, (state, action) => {
+        state.isSendingAlerts = false
+        state.error = null
+        // You could show a success message here or update some state
+      })
+      .addCase(sendStockAlertsByBranchAsync.rejected, (state, action) => {
         state.isSendingAlerts = false
         state.error = action.payload || 'Failed to send stock alerts'
       })

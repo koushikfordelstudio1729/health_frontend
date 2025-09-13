@@ -8,8 +8,11 @@ import {
   addInventoryItemAsync,
   updateInventoryItemAsync,
   fetchStockAlertsAsync,
+  fetchStockAlertsByBranchAsync,
   sendStockAlertsAsync,
+  sendStockAlertsByBranchAsync,
   fetchInventoryReportAsync,
+  fetchInventoryReportByBranchAsync,
   setSearchFilter,
   setCategoryFilter,
   setStatusFilter,
@@ -85,6 +88,11 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
   // Get current user from Redux (fallback to props)
   const currentUser = useSelector((state: RootState) => state.auth.user) || user
   const selectedBranch = useSelector((state: RootState) => state.auth.selectedBranch)
+  
+  // Helper function to check if user is admin (case-insensitive)
+  const isAdmin = () => {
+    return currentUser?.role?.toLowerCase() === 'admin'
+  }
   
   // Branch names mapping
   const branchNames = {
@@ -192,7 +200,11 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
   // Event handlers
   const handleSendAlerts = async () => {
     try {
-      await dispatch(sendStockAlertsAsync()).unwrap()
+      if (selectedBranch) {
+        await dispatch(sendStockAlertsByBranchAsync(selectedBranch)).unwrap()
+      } else {
+        await dispatch(sendStockAlertsAsync()).unwrap()
+      }
       // Optionally show success message
     } catch (error) {
       console.error('Failed to send alerts:', error)
@@ -271,15 +283,19 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
       dispatch(fetchInventoryItemsAsync(params))
     }
 
-    // Load alerts and report only on initial mount
-    const isInitialLoad = pagination.page === 1 && !filters.search && filters.category === 'all' && filters.status === 'all' && filters.branchId === 'all'
-    if (isInitialLoad) {
-      dispatch(fetchStockAlertsAsync())
-      dispatch(fetchInventoryReportAsync())
-    } else if (filters.branchId !== 'all') {
+    // Load alerts and report (alerts only for admin users)
+    if (selectedBranch) {
       // Load branch-specific alerts and report when branch is selected
-      dispatch(fetchStockAlertsByBranchAsync(filters.branchId))
-      dispatch(fetchInventoryReportByBranchAsync({ branchId: filters.branchId }))
+      if (isAdmin()) {
+        dispatch(fetchStockAlertsByBranchAsync(selectedBranch))
+      }
+      dispatch(fetchInventoryReportByBranchAsync({ branchId: selectedBranch }))
+    } else {
+      // Load general alerts and report when no specific branch is selected
+      if (isAdmin()) {
+        dispatch(fetchStockAlertsAsync())
+      }
+      dispatch(fetchInventoryReportAsync())
     }
 
     loadData()
@@ -493,13 +509,15 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
           <p className="text-muted-foreground">Manage medical supplies, equipment, and stock levels</p>
         </div>
         <div className="flex gap-2">
-          <Button 
-            variant="outline" 
-            onClick={handleSendAlerts}
-            disabled={isSendingAlerts}
-          >
-            {isSendingAlerts ? 'Sending...' : 'Send Alerts'}
-          </Button>
+          {isAdmin() && (
+            <Button 
+              variant="outline" 
+              onClick={handleSendAlerts}
+              disabled={isSendingAlerts}
+            >
+              {isSendingAlerts ? 'Sending...' : 'Send Alerts'}
+            </Button>
+          )}
           
           <Dialog open={isAddingItemDialog} onOpenChange={setIsAddingItemDialog}>
             <DialogTrigger asChild>
@@ -640,7 +658,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         <TabsList>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
           <TabsTrigger value="reports">Reports</TabsTrigger>
-          {alerts && <TabsTrigger value="alerts">Alerts</TabsTrigger>}
+          {alerts && isAdmin() && <TabsTrigger value="alerts">Alerts</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="inventory" className="space-y-4">
@@ -822,7 +840,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         </TabsContent>
 
 
-        {alerts && (
+        {alerts && isAdmin() && (
           <TabsContent value="alerts" className="space-y-4">
             <Card>
               <CardHeader>
