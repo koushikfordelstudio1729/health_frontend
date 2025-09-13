@@ -15,6 +15,7 @@ import {
 import {
   getDoctorCommissionsAsync,
   getPendingCommissionsAsync,
+  getCommissionReportsAsync,
   payCommissionAsync,
   bulkPayCommissionsAsync,
   clearDoctorCommissions,
@@ -56,6 +57,8 @@ export function DoctorManagement({}: DoctorManagementProps) {
     doctorCommissionSummary,
     pendingCommissions,
     pendingCommissionsSummary,
+    commissionReports,
+    reportsSummary,
     isLoading: commissionsLoading,
     isPayingCommission,
     error: commissionError 
@@ -130,6 +133,10 @@ export function DoctorManagement({}: DoctorManagementProps) {
       if (doctors.length > 0 && branches.length > 0) {
         console.log('Adding branch names to doctors...')
         dispatch(addBranchNamesToAllDoctors({ branches }))
+        
+        // Step 4: Fetch commission reports for all doctors
+        console.log('Fetching commission reports for all doctors...')
+        dispatch(getCommissionReportsAsync({ branchId: selectedBranch }))
       }
     }
 
@@ -314,6 +321,10 @@ export function DoctorManagement({}: DoctorManagementProps) {
           ...(commissionFilter !== 'ALL' && { paymentStatus: commissionFilter as 'PAID' | 'PENDING' })
         }))
       }
+      // Refresh commission reports to update indicators
+      if (selectedBranch) {
+        dispatch(getCommissionReportsAsync({ branchId: selectedBranch }))
+      }
     } catch (error) {
       console.error('Error paying commission:', error)
     }
@@ -333,6 +344,10 @@ export function DoctorManagement({}: DoctorManagementProps) {
           ...(commissionDateRange.endDate && { endDate: commissionDateRange.endDate }),
           ...(commissionFilter !== 'ALL' && { paymentStatus: commissionFilter as 'PAID' | 'PENDING' })
         }))
+      }
+      // Refresh commission reports to update indicators
+      if (selectedBranch) {
+        dispatch(getCommissionReportsAsync({ branchId: selectedBranch }))
       }
     } catch (error) {
       console.error('Error bulk paying commissions:', error)
@@ -355,6 +370,12 @@ export function DoctorManagement({}: DoctorManagementProps) {
     setSelectedDoctorForCommissions(null)
     setSelectedCommissions([])
     dispatch(clearDoctorCommissions())
+  }
+
+  // Helper function to get commission data for a doctor
+  const getDoctorCommissionData = (doctorId: string) => {
+    const doctorCommission = commissionReports.find(report => report._id === doctorId)
+    return doctorCommission || null
   }
 
   const filteredDoctors = (doctors || []).filter((doctor) => {
@@ -667,10 +688,80 @@ export function DoctorManagement({}: DoctorManagementProps) {
                   <Button variant="outline" size="sm" onClick={() => handleEditDetails(doctor)}>
                     Edit Details
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => handleViewCommissions(doctor)}>
-                    <DollarSign className="h-4 w-4 mr-1" />
-                    Commissions
-                  </Button>
+                  {(() => {
+                    const commissionData = getDoctorCommissionData(doctor._id)
+                    const hasPending = commissionData?.pendingAmount > 0
+                    const hasCommissions = commissionData?.totalCommissions > 0
+                    
+                    // Simple button for no commissions
+                    if (!hasPending && !hasCommissions) {
+                      return (
+                        <Button 
+                          variant="outline"
+                          size="sm" 
+                          onClick={() => handleViewCommissions(doctor)}
+                          className="hover:border-blue-300 hover:bg-blue-50 hover:text-black"
+                        >
+                          <DollarSign className="h-4 w-4 mr-2 text-black hover:text-black" />
+                          Commission
+                        </Button>
+                      )
+                    }
+                    
+                    // Enhanced button for commissions
+                    return (
+                      <Button 
+                        variant="default"
+                        size="sm" 
+                        onClick={() => handleViewCommissions(doctor)}
+                        className={`relative group transition-all duration-300 hover:scale-105 ${
+                          hasPending ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-lg hover:shadow-amber-200 text-white' :
+                          'bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 shadow-lg hover:shadow-green-200 text-white'
+                        }`}
+                      >
+                        <DollarSign className={`h-4 w-4 mr-2 ${
+                          hasPending ? 'animate-pulse' :
+                          hasCommissions ? 'text-white' :
+                          'text-gray-600'
+                        }`} />
+                        <span className="relative">
+                          Commission
+                          {hasPending && (
+                            <div className="absolute -top-1 -right-1">
+                              <div className="relative">
+                                <div className="absolute h-2 w-2 bg-yellow-400 rounded-full animate-ping"></div>
+                                <div className="h-2 w-2 bg-yellow-300 rounded-full border border-white"></div>
+                              </div>
+                            </div>
+                          )}
+                        </span>
+                        
+                        {/* Enhanced badge with better positioning */}
+                        {(hasPending || hasCommissions) && (
+                          <div className="absolute -top-3 -right-3 transform transition-transform group-hover:scale-110">
+                            <Badge 
+                              variant={hasPending ? "secondary" : "outline"}
+                              className={`text-xs font-semibold px-2 py-1 min-w-[24px] h-6 rounded-full border-2 shadow-lg ${
+                                hasPending ? 
+                                'bg-gradient-to-r from-yellow-400 to-orange-400 text-orange-900 border-yellow-300 animate-bounce' :
+                                'bg-gradient-to-r from-emerald-100 to-green-100 text-green-800 border-green-300'
+                              }`}
+                            >
+                              {hasPending ? 
+                                `₹${commissionData.pendingAmount.toLocaleString()}` :
+                                commissionData.totalCommissions
+                              }
+                            </Badge>
+                          </div>
+                        )}
+                        
+                        {/* Subtle glow effect for pending payments */}
+                        {hasPending && (
+                          <div className="absolute inset-0 rounded-md bg-gradient-to-r from-amber-400/20 to-orange-400/20 animate-pulse -z-10"></div>
+                        )}
+                      </Button>
+                    )
+                  })()}
                   {/* <Select onValueChange={(value) => updateDoctorStatus(doctor._id, value)}>
                     <SelectTrigger className="w-32 h-8">
                       <SelectValue placeholder="Status" />
