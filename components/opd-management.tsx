@@ -545,6 +545,265 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
     }
   }
 
+  // Handle print blank prescription
+  const handlePrintBlankPrescription = (visit: Visit) => {
+    // Extract patient and doctor names safely
+    const getPatientName = () => {
+      if (visit.patient && typeof visit.patient === 'object' && 'name' in visit.patient) {
+        return visit.patient.name
+      }
+      return visit.patientId || 'Patient Name'
+    }
+
+    const getDoctorName = () => {
+      if (visit.doctor && typeof visit.doctor === 'object' && 'name' in visit.doctor) {
+        return visit.doctor.name
+      }
+      if (visit.doctorId && typeof visit.doctorId === 'object' && 'name' in visit.doctorId) {
+        return (visit.doctorId as any).name
+      }
+      return visit.doctorId || 'Doctor Name'
+    }
+
+    // Generate prescription content
+    const prescriptionContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Medical Prescription</title>
+          <style>
+            body { 
+              font-family: Arial, sans-serif; 
+              margin: 0; 
+              padding: 20px;
+              font-size: 14px;
+              line-height: 1.6;
+            }
+            .prescription-container {
+              border: 2px solid #333;
+              padding: 20px;
+              background: #fff;
+              max-width: 800px;
+              margin: 0 auto;
+              position: relative;
+            }
+            .header {
+              text-align: center;
+              border-bottom: 2px solid #333;
+              padding-bottom: 15px;
+              margin-bottom: 20px;
+            }
+            .header h1 {
+              margin: 0;
+              font-size: 28px;
+              color: #333;
+              font-weight: bold;
+            }
+            .header h2 {
+              margin: 5px 0;
+              font-size: 18px;
+              color: #666;
+            }
+            .header p {
+              margin: 2px 0;
+              font-size: 12px;
+              color: #666;
+            }
+            .patient-info {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 20px;
+              margin-bottom: 25px;
+              padding: 15px;
+              background: #f9f9f9;
+              border: 1px solid #ddd;
+            }
+            .patient-info div {
+              display: flex;
+              margin: 5px 0;
+            }
+            .patient-info .label {
+              font-weight: bold;
+              width: 100px;
+              color: #333;
+            }
+            .prescription-section {
+              margin: 25px 0;
+            }
+            .prescription-section h3 {
+              background: #f0f0f0;
+              padding: 8px 15px;
+              margin: 0 0 15px 0;
+              border-left: 4px solid #007bff;
+              font-size: 16px;
+            }
+            .rx-symbol {
+              font-size: 36px;
+              color: #007bff;
+              margin: 20px 0;
+              text-align: center;
+            }
+            .medicine-lines {
+              min-height: 300px;
+              border: 1px solid #ddd;
+              padding: 15px;
+              background: white;
+              position: relative;
+            }
+            .medicine-lines::before {
+              content: '';
+              position: absolute;
+              top: 0;
+              left: 15px;
+              right: 15px;
+              height: 100%;
+              background-image: repeating-linear-gradient(
+                transparent,
+                transparent 24px,
+                #e0e0e0 24px,
+                #e0e0e0 25px
+              );
+            }
+            .advice-section {
+              margin-top: 25px;
+              padding: 15px;
+              border: 1px solid #ddd;
+              background: #f9f9f9;
+            }
+            .advice-lines {
+              min-height: 80px;
+              background: white;
+              padding: 10px;
+              border: 1px solid #ddd;
+              position: relative;
+            }
+            .advice-lines::before {
+              content: '';
+              position: absolute;
+              top: 0;
+              left: 10px;
+              right: 10px;
+              height: 100%;
+              background-image: repeating-linear-gradient(
+                transparent,
+                transparent 24px,
+                #e0e0e0 24px,
+                #e0e0e0 25px
+              );
+            }
+            .doctor-signature {
+              text-align: right;
+              margin-top: 40px;
+              padding: 15px 0;
+              border-top: 1px solid #ddd;
+            }
+            .signature-line {
+              border-top: 1px solid #333;
+              width: 200px;
+              margin: 20px 0 5px auto;
+            }
+            .print-btn { 
+              margin-top: 20px; 
+              padding: 12px 24px; 
+              background: #28a745; 
+              color: white; 
+              border: none; 
+              cursor: pointer; 
+              font-size: 14px;
+              border-radius: 4px;
+              display: block;
+              margin-left: auto;
+              margin-right: auto;
+            }
+            @media print { 
+              .print-btn { display: none; } 
+              body { margin: 0; padding: 10px; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="prescription-container">
+            <div class="header">
+              <h1>⚕️ HEAL DIAGNOSTIC CENTER ⚕️</h1>
+              <h2>Medical Prescription</h2>
+              <p><strong>Branch:</strong> ${localStorage.getItem('selected_branch_name') || 'Main Branch'}</p>
+              <p><strong>Address:</strong> 123 Medical Street, Health City - 123456</p>
+              <p><strong>Phone:</strong> +91-XXXXXXXXXX | <strong>Email:</strong> info@healdiagnostic.com</p>
+              <p><strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
+            </div>
+            
+            <div class="patient-info">
+              <div>
+                <div><span class="label">Patient Name:</span> ${getPatientName()}</div>
+                <div><span class="label">Age:</span> ${visit.patient?.age || '__'} years</div>
+                <div><span class="label">Gender:</span> ${visit.patient?.gender || 'M/F'}</div>
+                <div><span class="label">Contact:</span> ${visit.patient?.contact || '+91-__________'}</div>
+              </div>
+              <div>
+                <div><span class="label">Patient ID:</span> ${visit.patientId}</div>
+                <div><span class="label">Visit Date:</span> ${new Date(visit.createdAt).toLocaleDateString()}</div>
+                <div><span class="label">Visit Type:</span> ${visit.visitType}</div>
+                <div><span class="label">Prescription No:</span> RX${visit._id.slice(-6).toUpperCase()}</div>
+              </div>
+            </div>
+            
+            <div class="rx-symbol">℞</div>
+            
+            <div class="prescription-section">
+              <h3>Prescription</h3>
+              <div class="medicine-lines">
+                <!-- Blank lines for writing medicines -->
+              </div>
+            </div>
+            
+            <div class="advice-section">
+              <h3 style="margin-top: 0; background: none; padding: 0; border: none; color: #333;">Advice / Instructions:</h3>
+              <div class="advice-lines">
+                <!-- Blank lines for advice -->
+              </div>
+            </div>
+            
+            <div class="doctor-signature">
+              <div><strong>Doctor:</strong> ${getDoctorName()}</div>
+              <div><strong>Registration No:</strong> ________________</div>
+              <div class="signature-line"></div>
+              <div><strong>Doctor's Signature</strong></div>
+            </div>
+            
+            <button class="print-btn" onclick="window.print()">🖨️ Print Prescription</button>
+          </div>
+        </body>
+      </html>
+    `
+    
+    // Create a hidden iframe for printing
+    const iframe = document.createElement('iframe')
+    iframe.style.position = 'absolute'
+    iframe.style.top = '-10000px'
+    iframe.style.left = '-10000px'
+    document.body.appendChild(iframe)
+    
+    // Write content to iframe and print
+    if (iframe.contentWindow) {
+      iframe.contentWindow.document.open()
+      iframe.contentWindow.document.write(prescriptionContent)
+      iframe.contentWindow.document.close()
+      
+      // Print after content loads
+      iframe.onload = () => {
+        if (iframe.contentWindow) {
+          iframe.contentWindow.focus()
+          iframe.contentWindow.print()
+          
+          // Remove iframe after printing
+          setTimeout(() => {
+            document.body.removeChild(iframe)
+          }, 1000)
+        }
+      }
+    }
+  }
+
   // Fetch available tests
   const fetchTests = async () => {
     try {
@@ -992,13 +1251,23 @@ export function OPDManagement({ selectedBranch, userRole }: OPDManagementProps) 
                               Mark Paid
                             </Button>
                           ) : (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handlePrintBill(visit)}
-                            >
-                              Print Bill
-                            </Button>
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handlePrintBill(visit)}
+                              >
+                                Print Bill
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="default"
+                                onClick={() => handlePrintBlankPrescription(visit)}
+                                className="bg-green-600 hover:bg-green-700"
+                              >
+                                📝 Prescription
+                              </Button>
+                            </div>
                           )}
                         </TableCell>
                       </TableRow>

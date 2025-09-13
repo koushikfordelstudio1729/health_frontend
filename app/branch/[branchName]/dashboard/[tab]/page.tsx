@@ -183,7 +183,7 @@ export default function BranchDashboardTabPage() {
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6">
         <Tabs value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="grid w-full grid-cols-2 lg:grid-cols-7 mb-6 bg-white border border-medical-primary/20">
+          <TabsList className="grid w-full grid-cols-2 lg:grid-cols-8 mb-6 bg-white border border-medical-primary/20">
             {getAvailableTabs().map((tab) => (
               <TabsTrigger
                 key={tab.id}
