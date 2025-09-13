@@ -11,7 +11,7 @@ import { PatientManagement } from "@/components/patient-management"
 import { DoctorManagement } from "@/components/doctor-management"
 import { PaymentManagement } from "@/components/payment-management"
 import { InventoryManagement } from "@/components/inventory-management"
-import { OPDWorkflow } from "@/components/opd-workflow"
+import { OPDManagement } from "@/components/opd-management"
 import { LabTechnicianDashboard } from "@/components/lab-technician-dashboard"
 import { AdminEmployeeManagement } from "@/components/admin-employee-management"
 import { logoutAsync, setSelectedBranch, initializeAuth } from "@/store/slices/authSlice"
@@ -357,7 +357,7 @@ export default function BranchDashboardTabPage() {
           </TabsContent>
 
           <TabsContent value="opd">
-            <OPDWorkflow selectedBranch={currentBranch._id} userRole={user.role} />
+            <OPDManagement selectedBranch={currentBranch._id} userRole={user.role} />
           </TabsContent>
 
           <TabsContent value="lab-tech">

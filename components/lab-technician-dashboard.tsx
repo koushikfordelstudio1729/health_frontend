@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -16,7 +16,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { TestTube, Upload, Clock, CheckCircle, AlertCircle } from "lucide-react"
+import { TestTube, Upload, Clock, CheckCircle, AlertCircle, Loader2 } from "lucide-react"
+import { api } from "@/services/api"
 
 interface LabTechnicianDashboardProps {
   selectedBranch: string
@@ -27,80 +28,246 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
   // Get branch name from localStorage instead of using the ID
   const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
   
-  const [tests, setTests] = useState([
-    {
-      id: "T001",
-      patientId: "P001",
-      patientName: "John Smith",
-      testName: "Complete Blood Count",
-      status: "ordered", // ordered -> sample_collected -> in_progress -> completed
-      orderedAt: "2024-01-15T10:30:00Z",
-      collectedAt: null,
-      priority: "normal",
-      reportUrl: null,
-      qrCode: "QR001",
-      assignedTechnician: "tech1",
-      testCategory: "Pathology",
-      amount: 500,
-    },
-    {
-      id: "T002",
-      patientId: "P001",
-      patientName: "John Smith",
-      testName: "Liver Function Test",
-      status: "sample_collected",
-      orderedAt: "2024-01-15T10:30:00Z",
-      collectedAt: "2024-01-15T11:00:00Z",
-      priority: "urgent",
-      reportUrl: null,
-      qrCode: "QR002",
-      assignedTechnician: "tech1",
-      testCategory: "Pathology",
-      amount: 800,
-    },
-    {
-      id: "T003",
-      patientId: "P002",
-      patientName: "Sarah Wilson",
-      testName: "Thyroid Function Test",
-      status: "in_progress",
-      orderedAt: "2024-01-14T14:20:00Z",
-      collectedAt: "2024-01-14T15:00:00Z",
-      priority: "normal",
-      reportUrl: null,
-      qrCode: "QR003",
-      assignedTechnician: "tech1",
-      testCategory: "Pathology",
-      amount: 600,
-    },
-  ])
+  // API state
+  const [loading, setLoading] = useState(false)
+  const [uploadingReports, setUploadingReports] = useState<{[key: string]: boolean}>({})
+  const [updatingStatus, setUpdatingStatus] = useState<{[key: string]: boolean}>({})
+  const [downloadingReports, setDownloadingReports] = useState<{[key: string]: boolean}>({})
+  const [dashboardStats, setDashboardStats] = useState({
+    totalOrders: 0,
+    pendingTests: 0,
+    completedTests: 0,
+    todayCollection: 0
+  })
+  const [testQueue, setTestQueue] = useState<any[]>([])
+  const [pendingCollections, setPendingCollections] = useState<any[]>([])
+  const [reports, setReports] = useState<any[]>([])
+  
+  const [tests, setTests] = useState<any[]>([])
 
-  const updateTestStatus = (testId: string, newStatus: string) => {
-    setTests(
-      tests.map((test) => {
-        if (test.id === testId) {
-          const updatedTest = { ...test, status: newStatus }
-          if (newStatus === "sample_collected") {
-            updatedTest.collectedAt = new Date().toISOString()
-          }
-          return updatedTest
-        }
-        return test
-      }),
-    )
+  // Simple toast function
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    // Create toast element
+    const toast = document.createElement('div')
+    toast.className = `fixed top-4 right-4 z-50 px-4 py-2 rounded-md text-white font-medium transition-all duration-300 transform translate-x-full ${
+      type === 'success' ? 'bg-green-600' : 'bg-red-600'
+    }`
+    toast.textContent = message
+    document.body.appendChild(toast)
+    
+    // Animate in
+    setTimeout(() => {
+      toast.style.transform = 'translateX(0)'
+    }, 100)
+    
+    // Animate out and remove
+    setTimeout(() => {
+      toast.style.transform = 'translateX(full)'
+      setTimeout(() => {
+        document.body.removeChild(toast)
+      }, 300)
+    }, 3000)
   }
 
-  const uploadReport = (testId: string, reportFile: File) => {
-    // Simulate file upload
-    const reportUrl = `reports/${testId}_${reportFile.name}`
-    setTests(
-      tests.map((test) => {
-        if (test.id === testId) {
-          return { ...test, status: "completed", reportUrl }
-        }
-        return test
-      }),
-    )
+  // Fetch dashboard data
+  const fetchDashboard = async () => {
+    try {
+      setLoading(true)
+      console.log('Fetching dashboard data for branch:', selectedBranch)
+      const response = await api.get(`/api/lab/dashboard?branchId=${selectedBranch}`)
+      if (response.data.success) {
+        setDashboardStats(response.data.data.statistics)
+      }
+    } catch (error) {
+      console.error('Error fetching dashboard:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Fetch test queue
+  const fetchTestQueue = async () => {
+    try {
+      console.log('Fetching test queue for branch:', selectedBranch)
+      const response = await api.get(`/api/lab/test-queue?branchId=${selectedBranch}`)
+      if (response.data.success) {
+        setTestQueue(response.data.data)
+        // Convert API data to match existing UI structure
+        const convertedTests = response.data.data.map((item: any) => {
+          // Map API status to UI status
+          let status = item.test.status.toLowerCase()
+          if (status === "collected") status = "sample_collected"
+          if (status === "processing") status = "in_progress"
+          if (status === "completed") status = "completed"
+          if (status === "pending") status = "ordered"
+
+          // Create a unique ID for each test combination (order + test)
+          const uniqueTestId = `${item.orderObjectId}-${item.test.testId._id}`
+          console.log('Converting test:', item.test.testName, 'Unique ID:', uniqueTestId, 'Original status:', item.test.status, 'Converted status:', status)
+          
+          return {
+            id: uniqueTestId, // Use unique combination
+            patientId: item.patient.patientId,
+            patientName: item.patient.name,
+            testName: item.test.testName,
+            status: status,
+            orderedAt: item.createdAt,
+            collectedAt: item.test.collectionDate || null,
+            priority: "normal", // Default since API doesn't provide priority
+            reportUrl: null,
+            qrCode: item.qrCode,
+            assignedTechnician: "tech1", // Default
+            testCategory: item.test.testId.category,
+            amount: item.test.price,
+            orderObjectId: item.orderObjectId,
+            testObjectId: item.test.testId._id
+          }
+        })
+        setTests(convertedTests)
+      }
+    } catch (error) {
+      console.error('Error fetching test queue:', error)
+    }
+  }
+
+  // Fetch pending collections
+  const fetchPendingCollections = async () => {
+    try {
+      console.log('Fetching pending collections for branch:', selectedBranch)
+      const response = await api.get(`/api/lab/collections/pending?branchId=${selectedBranch}`)
+      if (response.data.success) {
+        setPendingCollections(response.data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching pending collections:', error)
+    }
+  }
+
+  // Fetch reports for a specific order
+  const fetchReports = async (orderObjectId: string) => {
+    try {
+      const response = await api.get(`/api/lab/reports/${orderObjectId}`)
+      if (response.data.success) {
+        return response.data.data
+      }
+      return []
+    } catch (error) {
+      console.error('Error fetching reports:', error)
+      return []
+    }
+  }
+
+  // Download report
+  const downloadReport = async (reportId: string) => {
+    try {
+      setDownloadingReports(prev => ({ ...prev, [reportId]: true }))
+      const response = await api.get(`/api/lab/reports/download/${reportId}`)
+      if (response.data.success) {
+        const downloadUrl = response.data.data.downloadUrl
+        const filename = response.data.data.filename
+        
+        // Create a temporary link to download the file
+        const link = document.createElement('a')
+        link.href = downloadUrl
+        link.download = filename
+        link.target = '_blank'
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+      }
+    } catch (error: any) {
+      console.error('Error downloading report:', error)
+      showToast(error.response?.data?.message || 'Failed to download report', 'error')
+    } finally {
+      setDownloadingReports(prev => ({ ...prev, [reportId]: false }))
+    }
+  }
+
+  const updateTestStatus = async (testId: string, newStatus: string) => {
+    try {
+      setUpdatingStatus(prev => ({ ...prev, [testId]: true }))
+      const test = tests.find(t => t.id === testId)
+      if (!test) return
+
+      // Map UI status to API status
+      let apiStatus = newStatus.toUpperCase()
+      if (newStatus === "sample_collected") apiStatus = "COLLECTED"
+      if (newStatus === "in_progress") apiStatus = "PROCESSING"
+
+      const response = await api.put(`/api/lab/tests/${test.orderObjectId}/status`, {
+        testId: test.testObjectId,
+        status: apiStatus
+      })
+
+      if (response.data.success) {
+        // Update local state
+        setTests(
+          tests.map((t) => {
+            if (t.id === testId) {
+              const updatedTest = { ...t, status: newStatus }
+              if (newStatus === "sample_collected") {
+                updatedTest.collectedAt = new Date().toISOString()
+              }
+              return updatedTest
+            }
+            return t
+          }),
+        )
+        // Refresh data
+        fetchTestQueue()
+        fetchDashboard()
+        showToast(`Test status updated to ${apiStatus}`, 'success')
+      }
+    } catch (error: any) {
+      console.error('Error updating test status:', error)
+      showToast(error.response?.data?.message || 'Failed to update test status', 'error')
+    } finally {
+      setUpdatingStatus(prev => ({ ...prev, [testId]: false }))
+    }
+  }
+
+  const uploadReport = async (testId: string, reportFile: File) => {
+    try {
+      setUploadingReports(prev => ({ ...prev, [testId]: true }))
+      const test = tests.find(t => t.id === testId)
+      if (!test) return
+
+      // Create FormData for file upload
+      const formData = new FormData()
+      formData.append('reportFile', reportFile)
+      formData.append('orderId', test.orderObjectId)
+      formData.append('testId', test.testObjectId)
+      formData.append('patientId', test.patientId)
+
+      const response = await api.post('/api/lab/reports/upload', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      })
+
+      if (response.data.success) {
+        // Update local state with report URL
+        const reportUrl = response.data.reportUrl || response.data.data?.reportUrl || `reports/${testId}_${reportFile.name}`
+        setTests(
+          tests.map((t) => {
+            if (t.id === testId) {
+              return { ...t, reportUrl }
+            }
+            return t
+          }),
+        )
+        
+        // Refresh data
+        fetchTestQueue()
+        fetchDashboard()
+        showToast('Report uploaded successfully! Click "Submit Report" to mark as completed.', 'success')
+      }
+    } catch (error: any) {
+      console.error('Error uploading report:', error)
+      showToast(error.response?.data?.message || 'Failed to upload report', 'error')
+    } finally {
+      setUploadingReports(prev => ({ ...prev, [testId]: false }))
+    }
   }
 
   const getStatusIcon = (status: string) => {
@@ -140,7 +307,18 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
     completed: tests.filter((t) => t.status === "completed"),
   }
 
+  console.log('All tests:', tests.length)
+  console.log('Completed tests:', testsByStatus.completed.length)
+  console.log('Test statuses:', tests.map(t => ({ name: t.testName, status: t.status })))
+
   const myTests = tests.filter((test) => test.assignedTechnician === "tech1") // In real app, use current user ID
+
+  // Load data on component mount
+  useEffect(() => {
+    fetchDashboard()
+    fetchTestQueue()
+    fetchPendingCollections()
+  }, [selectedBranch])
 
   return (
     <div className="space-y-6">
@@ -160,8 +338,8 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-2xl font-bold text-orange-600">{testsByStatus.ordered.length}</p>
-                <p className="text-sm text-muted-foreground">Pending Collection</p>
+                <p className="text-2xl font-bold text-orange-600">{dashboardStats.totalOrders}</p>
+                <p className="text-sm text-muted-foreground">Total Orders</p>
               </div>
               <AlertCircle className="h-8 w-8 text-orange-500" />
             </div>
@@ -172,8 +350,8 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-2xl font-bold text-blue-600">{testsByStatus.sample_collected.length}</p>
-                <p className="text-sm text-muted-foreground">Ready for Processing</p>
+                <p className="text-2xl font-bold text-blue-600">{dashboardStats.pendingTests}</p>
+                <p className="text-sm text-muted-foreground">Pending Tests</p>
               </div>
               <TestTube className="h-8 w-8 text-blue-500" />
             </div>
@@ -184,8 +362,8 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-2xl font-bold text-yellow-600">{testsByStatus.in_progress.length}</p>
-                <p className="text-sm text-muted-foreground">In Progress</p>
+                <p className="text-2xl font-bold text-yellow-600">{dashboardStats.completedTests}</p>
+                <p className="text-sm text-muted-foreground">Completed Tests</p>
               </div>
               <Clock className="h-8 w-8 text-yellow-500" />
             </div>
@@ -196,8 +374,8 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-2xl font-bold text-green-600">{testsByStatus.completed.length}</p>
-                <p className="text-sm text-muted-foreground">Completed</p>
+                <p className="text-2xl font-bold text-green-600">{dashboardStats.todayCollection}</p>
+                <p className="text-sm text-muted-foreground">Today Collection</p>
               </div>
               <CheckCircle className="h-8 w-8 text-green-500" />
             </div>
@@ -250,8 +428,19 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                       </TableCell>
                       <TableCell>{new Date(test.orderedAt).toLocaleString()}</TableCell>
                       <TableCell>
-                        <Button size="sm" onClick={() => updateTestStatus(test.id, "sample_collected")}>
-                          ✓ Sample Collected
+                        <Button 
+                          size="sm" 
+                          onClick={() => updateTestStatus(test.id, "sample_collected")}
+                          disabled={updatingStatus[test.id]}
+                        >
+                          {updatingStatus[test.id] ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Collecting...
+                            </>
+                          ) : (
+                            <>✓ Sample Collected</>
+                          )}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -291,8 +480,19 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                       <TableCell>{test.testCategory}</TableCell>
                       <TableCell>{test.collectedAt ? new Date(test.collectedAt).toLocaleString() : "-"}</TableCell>
                       <TableCell>
-                        <Button size="sm" onClick={() => updateTestStatus(test.id, "in_progress")}>
-                          🔬 Start Processing
+                        <Button 
+                          size="sm" 
+                          onClick={() => updateTestStatus(test.id, "in_progress")}
+                          disabled={updatingStatus[test.id]}
+                        >
+                          {updatingStatus[test.id] ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Starting...
+                            </>
+                          ) : (
+                            <>🔬 Start Processing</>
+                          )}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -330,7 +530,30 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                       <TableCell>{test.testName}</TableCell>
                       <TableCell>{getStatusBadge(test.status)}</TableCell>
                       <TableCell>
-                        <ReportUploadDialog test={test} onUpload={uploadReport} />
+                        <div className="flex gap-2">
+                          <ReportUploadDialog 
+                            test={test} 
+                            onUpload={uploadReport} 
+                            isUploading={uploadingReports[test.id]}
+                          />
+                          {test.reportUrl && (
+                            <Button
+                              size="sm"
+                              variant="default"
+                              onClick={() => updateTestStatus(test.id, "completed")}
+                              disabled={updatingStatus[test.id]}
+                            >
+                              {updatingStatus[test.id] ? (
+                                <>
+                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                  Submitting...
+                                </>
+                              ) : (
+                                "Submit Report"
+                              )}
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -341,6 +564,9 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
         </TabsContent>
 
         <TabsContent value="completed" className="space-y-4">
+          {/* Debug Info */}
+          
+
           <Card>
             <CardHeader>
               <CardTitle>Completed Tests</CardTitle>
@@ -367,11 +593,12 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                       <TableCell>{test.testName}</TableCell>
                       <TableCell>{getStatusBadge(test.status)}</TableCell>
                       <TableCell>
-                        {test.reportUrl && (
-                          <Button variant="outline" size="sm">
-                            View Report
-                          </Button>
-                        )}
+                        <div className="flex gap-2">
+                          <ReportViewDialog test={test} onDownload={downloadReport} fetchReports={fetchReports} />
+                          <Badge variant="outline" className="text-xs">
+                            Status: {test.status}
+                          </Badge>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -385,7 +612,7 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
   )
 }
 
-function ReportUploadDialog({ test, onUpload }: any) {
+function ReportUploadDialog({ test, onUpload, isUploading }: any) {
   const [isOpen, setIsOpen] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
 
@@ -398,7 +625,12 @@ function ReportUploadDialog({ test, onUpload }: any) {
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={(open) => {
+      // Prevent closing dialog while uploading
+      if (!isUploading) {
+        setIsOpen(open)
+      }
+    }}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <Upload className="h-4 w-4 mr-2" />
@@ -406,6 +638,18 @@ function ReportUploadDialog({ test, onUpload }: any) {
         </Button>
       </DialogTrigger>
       <DialogContent>
+        {isUploading && (
+          <div className="absolute inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 rounded-lg">
+            <div className="bg-white p-6 rounded-lg shadow-lg flex items-center gap-3">
+              <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+              <div>
+                <p className="font-medium">Uploading Report...</p>
+                <p className="text-sm text-gray-600">Please wait while we process your file</p>
+              </div>
+            </div>
+          </div>
+        )}
+        
         <DialogHeader>
           <DialogTitle>Upload Test Report</DialogTitle>
           <DialogDescription>
@@ -433,9 +677,112 @@ function ReportUploadDialog({ test, onUpload }: any) {
             </div>
           )}
 
-          <Button onClick={handleUpload} disabled={!selectedFile} className="w-full">
-            Upload Report & Mark Complete
+          <Button 
+            onClick={handleUpload} 
+            disabled={!selectedFile || isUploading} 
+            className="w-full"
+          >
+            {isUploading ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Uploading...
+              </>
+            ) : (
+              "Upload Report & Mark Complete"
+            )}
           </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ReportViewDialog({ test, onDownload, fetchReports }: any) {
+  const [isOpen, setIsOpen] = useState(false)
+  const [reports, setReports] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
+
+  const loadReports = async () => {
+    if (!test.orderObjectId) return
+    
+    setLoading(true)
+    try {
+      const reportData = await fetchReports(test.orderObjectId)
+      setReports(reportData)
+    } catch (error) {
+      console.error('Error loading reports:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleDownload = async (reportId: string) => {
+    await onDownload(reportId)
+  }
+
+  return (
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" onClick={loadReports}>
+          View Reports
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Test Reports</DialogTitle>
+          <DialogDescription>
+            Reports for {test.testName} - {test.patientName}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {loading ? (
+            <div className="text-center py-8">Loading reports...</div>
+          ) : reports.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No reports available for this test
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {reports.map((report, index) => (
+                <div key={report._id || index} className="border rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-medium">{report.reportFile?.originalName}</h4>
+                      <p className="text-sm text-muted-foreground">
+                        Report ID: {report.reportId}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        Uploaded: {new Date(report.uploadedAt).toLocaleString()}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        Size: {(report.reportFile?.fileSize / 1024 / 1024).toFixed(2)} MB
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        Uploaded by: {report.uploadedBy?.name}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => handleDownload(report.reportId)}
+                        variant="outline"
+                      >
+                        Download
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => window.open(report.reportFile?.cloudinaryUrl, '_blank')}
+                        variant="default"
+                      >
+                        View
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

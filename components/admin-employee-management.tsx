@@ -11,12 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Users, UserPlus, Shield, Eye, Stethoscope, FlaskConical } from "lucide-react"
+import { Users, UserPlus, Shield, Eye, Stethoscope, FlaskConical, X } from "lucide-react"
 import { RootState, AppDispatch } from "@/store"
 import { getAllUsersAsync, createUserAsync, updateUserAsync, clearError, CreateUserData } from "@/store/slices/userManagementSlice"
-import { getAllBranchesAsync } from "@/store/slices/branchSlice"
 import { User } from "@/services/authService"
-import { Branch } from "@/services/branchService"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 
 interface AdminEmployeeManagementProps {
   selectedBranch: string
@@ -25,15 +24,13 @@ interface AdminEmployeeManagementProps {
 export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagementProps) {
   const dispatch = useDispatch<AppDispatch>()
   const { users, isLoading, error } = useSelector((state: RootState) => state.userManagement)
-  const { branches } = useSelector((state: RootState) => state.branches)
   
   // Get branch name from localStorage instead of using the ID
   const branchName = localStorage.getItem('selected_branch_name') || selectedBranch
   
-  // Fetch users and branches on component mount
+  // Fetch users on component mount
   useEffect(() => {
     dispatch(getAllUsersAsync())
-    dispatch(getAllBranchesAsync())
   }, [dispatch])
 
   const [newStaff, setNewStaff] = useState({
@@ -58,9 +55,9 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
     accessLevel: [] as string[],
   })
 
-  // Dialog states (currently not used in this simplified implementation)
-  // const [isStaffDialogOpen, setIsStaffDialogOpen] = useState(false)
-  // const [isEmployeeDialogOpen, setIsEmployeeDialogOpen] = useState(false)
+  // User details modal state
+  const [selectedUser, setSelectedUser] = useState<User | null>(null)
+  const [isUserDetailsOpen, setIsUserDetailsOpen] = useState(false)
 
   const createStaff = async () => {
     const userData: CreateUserData = {
@@ -135,6 +132,11 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
       }
     }
   }
+  
+  const viewUserDetails = (user: User) => {
+    setSelectedUser(user)
+    setIsUserDetailsOpen(true)
+  }
 
   // const updateAccessLevel = async (userId: string, accessLevels: string[]) => {
   //   try {
@@ -195,6 +197,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
         <div>
           <h2 className="text-3xl font-bold tracking-tight text-medical-primary">Employee Management</h2>
           <p className="text-muted-foreground">Manage staff credentials and access levels</p>
+    
         </div>
         <div className="flex items-center gap-4">
           <Badge variant="outline" className="text-sm border-medical-primary text-medical-primary">
@@ -349,23 +352,14 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="staff-branch">Branch</Label>
-                  <Select value={newStaff.branchId} onValueChange={(value) => setNewStaff({ ...newStaff, branchId: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select branch" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {branches.map((branch) => (
-                        <SelectItem key={branch._id} value={branch._id}>
-                          🏥 {branch.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {branches.length === 0 && (
-                    <p className="text-sm text-gray-500">Loading branches...</p>
-                  )}
+                  <Label htmlFor="staff-branch-display">Assigned Branch</Label>
+                  <div className="flex items-center space-x-2 p-3 bg-blue-50 border border-blue-200 rounded-md">
+                    <span className="text-lg">🏥</span>
+                    <span className="font-medium text-blue-800">{branchName}</span>
+                    <span className="text-sm text-blue-600 ml-auto">(Auto-assigned)</span>
+                  </div>
                 </div>
+
 
                 <div className="space-y-2">
                   <Label htmlFor="staff-access">Access Levels</Label>
@@ -414,7 +408,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                 <Button
                   onClick={createStaff}
                   className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
-                  disabled={!newStaff.username || !newStaff.name || !newStaff.email || !newStaff.phone || !newStaff.role || !newStaff.password || !newStaff.branchId || newStaff.accessLevel.length === 0 || isLoading}
+                  disabled={!newStaff.username || !newStaff.name || !newStaff.email || !newStaff.phone || !newStaff.role || !newStaff.password || newStaff.accessLevel.length === 0 || isLoading}
                 >
                   {isLoading ? (
                     <div className="flex items-center">
@@ -428,9 +422,9 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                     </>
                   )}
                 </Button>
-                {(!newStaff.username || !newStaff.name || !newStaff.email || !newStaff.phone || !newStaff.role || !newStaff.password || !newStaff.branchId || newStaff.accessLevel.length === 0) && (
+                {(!newStaff.username || !newStaff.name || !newStaff.email || !newStaff.phone || !newStaff.role || !newStaff.password || newStaff.accessLevel.length === 0) && (
                   <p className="text-sm text-gray-500 mt-2 text-center">
-                    Please fill all fields, select a branch, and choose at least one access level
+                    Please fill all fields and choose at least one access level
                   </p>
                 )}
               </div>
@@ -520,23 +514,14 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="emp-branch">Branch</Label>
-                  <Select value={newEmployee.branchId} onValueChange={(value) => setNewEmployee({ ...newEmployee, branchId: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select branch" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {branches.map((branch) => (
-                        <SelectItem key={branch._id} value={branch._id}>
-                          🏥 {branch.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {branches.length === 0 && (
-                    <p className="text-sm text-gray-500">Loading branches...</p>
-                  )}
+                  <Label htmlFor="emp-branch-display">Assigned Branch</Label>
+                  <div className="flex items-center space-x-2 p-3 bg-green-50 border border-green-200 rounded-md">
+                    <span className="text-lg">🏥</span>
+                    <span className="font-medium text-green-800">{branchName}</span>
+                    <span className="text-sm text-green-600 ml-auto">(Auto-assigned)</span>
+                  </div>
                 </div>
+
 
                 <div className="space-y-2">
                   <Label htmlFor="emp-access">Access Levels</Label>
@@ -586,7 +571,7 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                 <Button
                   onClick={createEmployee}
                   className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-lg shadow-lg"
-                  disabled={!newEmployee.username || !newEmployee.name || !newEmployee.email || !newEmployee.phone || !newEmployee.role || !newEmployee.password || !newEmployee.branchId || newEmployee.accessLevel.length === 0 || isLoading}
+                  disabled={!newEmployee.username || !newEmployee.name || !newEmployee.email || !newEmployee.phone || !newEmployee.role || !newEmployee.password || newEmployee.accessLevel.length === 0 || isLoading}
                 >
                   {isLoading ? (
                     <div className="flex items-center">
@@ -600,9 +585,9 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                     </>
                   )}
                 </Button>
-                {(!newEmployee.username || !newEmployee.name || !newEmployee.email || !newEmployee.phone || !newEmployee.role || !newEmployee.password || !newEmployee.branchId || newEmployee.accessLevel.length === 0) && (
+                {(!newEmployee.username || !newEmployee.name || !newEmployee.email || !newEmployee.phone || !newEmployee.role || !newEmployee.password || newEmployee.accessLevel.length === 0) && (
                   <p className="text-sm text-gray-500 mt-2 text-center">
-                    Please fill all fields, select a branch, and choose at least one access level
+                    Please fill all fields and choose at least one access level
                   </p>
                 )}
               </div>
@@ -657,7 +642,12 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
                             onCheckedChange={() => toggleEmployeeStatus(user._id)}
                             disabled={isLoading}
                           />
-                          <Button variant="outline" size="sm">
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => viewUserDetails(user)}
+                            title="View user details"
+                          >
                             <Eye className="h-4 w-4" />
                           </Button>
                         </div>
@@ -670,6 +660,114 @@ export function AdminEmployeeManagement({ selectedBranch }: AdminEmployeeManagem
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* User Details Modal */}
+      <Dialog open={isUserDetailsOpen} onOpenChange={setIsUserDetailsOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Users className="h-5 w-5" />
+              Employee Details
+            </DialogTitle>
+            <DialogDescription>
+              Detailed information about the selected employee
+            </DialogDescription>
+          </DialogHeader>
+          
+          {selectedUser && (
+            <div className="space-y-6">
+              {/* Basic Info */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Employee ID</Label>
+                  <p className="text-sm font-mono bg-gray-100 p-2 rounded">{selectedUser.userId}</p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Status</Label>
+                  <div>
+                    {getStatusBadge(selectedUser.isActive)}
+                  </div>
+                </div>
+                
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Full Name</Label>
+                  <p className="text-sm">{selectedUser.name}</p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Username</Label>
+                  <p className="text-sm font-mono bg-gray-100 p-2 rounded">{selectedUser.username}</p>
+                </div>
+                
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Email</Label>
+                  <p className="text-sm">{selectedUser.email}</p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Phone</Label>
+                  <p className="text-sm">{selectedUser.phone}</p>
+                </div>
+                
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Role</Label>
+                  <Badge className={getRoleBadgeColor(selectedUser.role)}>
+                    {selectedUser.role.replace("_", " ")}
+                  </Badge>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Branch</Label>
+                  <p className="text-sm">{branchName}</p>
+                </div>
+              </div>
+              
+              {/* Access Levels */}
+              <div className="space-y-3">
+                <Label className="text-sm font-medium text-gray-500">Access Levels</Label>
+                <div className="flex flex-wrap gap-2">
+                  {selectedUser.accessLevel.map((access) => (
+                    <Badge key={access} variant="outline" className="text-xs">
+                      {access.replace(/_/g, ' ')}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              
+              {/* Timestamps */}
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t">
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Created At</Label>
+                  <p className="text-sm">{new Date(selectedUser.createdAt).toLocaleDateString()} at {new Date(selectedUser.createdAt).toLocaleTimeString()}</p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Last Updated</Label>
+                  <p className="text-sm">{new Date(selectedUser.updatedAt).toLocaleDateString()} at {new Date(selectedUser.updatedAt).toLocaleTimeString()}</p>
+                </div>
+                
+                {selectedUser.createdBy && (
+                  <div className="space-y-1 col-span-2">
+                    <Label className="text-sm font-medium text-gray-500">Created By</Label>
+                    <p className="text-sm">{selectedUser.createdBy.name} ({selectedUser.createdBy.userId})</p>
+                  </div>
+                )}
+                
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium text-gray-500">Last Login</Label>
+                  <p className="text-sm">
+                    {selectedUser.lastLogin 
+                      ? `${new Date(selectedUser.lastLogin).toLocaleDateString()} at ${new Date(selectedUser.lastLogin).toLocaleTimeString()}` 
+                      : "Never logged in"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+          
+          <div className="flex justify-end pt-4 border-t">
+            <Button variant="outline" onClick={() => setIsUserDetailsOpen(false)}>
+              Close
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
