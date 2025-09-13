@@ -128,6 +128,8 @@ export default function BranchDashboardTabPage() {
 
   const handleSwitchBranch = () => {
     dispatch(setSelectedBranch(null))
+    // Clear the stored admin page so they don't get redirected back
+    localStorage.removeItem('admin_last_page')
     router.push("/branch-selection")
   }
 

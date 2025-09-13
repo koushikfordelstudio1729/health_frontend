@@ -937,13 +937,13 @@ export function OPDManagement({
 
   // Fetch available tests
   const fetchTests = async () => {
+    if (!selectedBranch) return;
+    
     try {
       setTestsLoading(true);
-      const response = await api.get("/api/admin/tests");
+      const response = await api.get(`/api/admin/tests?branchId=${selectedBranch}&page=1&limit=20&isActive=true`);
       if (response.data.success) {
-        setAvailableTests(
-          response.data.data.filter((test: Test) => test.isActive)
-        );
+        setAvailableTests(response.data.data);
       }
     } catch (error) {
       console.error("Error fetching tests:", error);
