@@ -109,6 +109,14 @@ const authSlice = createSlice({
           state.isAuthenticated = true
           state.selectedBranch = selectedBranch
           console.log('Auth initialized successfully with user:', parsedUser)
+          
+          // Store current path for admin users to return to after reload
+          if (parsedUser.role === 'ADMIN' && typeof window !== 'undefined') {
+            const currentPath = window.location.pathname
+            if (currentPath.startsWith('/branch/') && currentPath.includes('/dashboard')) {
+              localStorage.setItem('admin_last_page', currentPath)
+            }
+          }
         } catch (error) {
           console.error('Error parsing user data during initialization:', error)
           localStorage.removeItem('healthcare_token')

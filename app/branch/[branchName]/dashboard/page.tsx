@@ -99,7 +99,7 @@ export default function BranchDashboardPage() {
 
   // Convert branch name back from slug to find the actual branch
   useEffect(() => {
-    if (branches.length > 0 && branchName) {
+    if (branches.length > 0 && branchName && user) {
       // Try to find branch by slug match
       const branch = branches.find((b) => {
         const slug = b.name
@@ -127,7 +127,17 @@ export default function BranchDashboardPage() {
         console.log("Branch access validated, dashboard ready");
       } else {
         console.log("Branch not found for slug:", branchName);
-        router.push("/branch-selection");
+        // Only redirect to branch-selection if user is admin or if branches have been fetched
+        // For non-admin users, wait for their branch to load
+        if (user.role === "ADMIN") {
+          router.push("/branch-selection");
+        } else {
+          // For non-admin users, redirect to branch-selection only if their branch doesn't exist
+          const userHasBranch = branches.some(b => b._id === user.branchId);
+          if (!userHasBranch) {
+            router.push("/branch-selection");
+          }
+        }
       }
     }
   }, [branches, branchName, user, router, dispatch]);

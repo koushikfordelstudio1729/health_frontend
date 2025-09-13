@@ -47,9 +47,16 @@ export default function BranchSelectionPage() {
     }
 
     if (user) {
-      // For admin users, fetch all branches only if not already loaded
-      // For non-admin users, fetch only their specific branch
+      // For admin users, check if they have a stored last page to return to
       if (user.role === 'ADMIN') {
+        const adminLastPage = localStorage.getItem('admin_last_page')
+        if (adminLastPage && adminLastPage.startsWith('/branch/') && adminLastPage.includes('/dashboard')) {
+          console.log('Admin has stored last page, redirecting to:', adminLastPage)
+          localStorage.removeItem('admin_last_page') // Clear it after use
+          router.push(adminLastPage)
+          return
+        }
+        
         // Only fetch if branches are not loaded and not currently loading
         if (branches.length === 0 && !isLoading) {
           dispatch(getAllBranchesAsync())
