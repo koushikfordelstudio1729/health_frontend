@@ -714,9 +714,9 @@ export function DoctorManagement({}: DoctorManagementProps) {
                         variant="default"
                         size="sm" 
                         onClick={() => handleViewCommissions(doctor)}
-                        className={`relative group transition-all duration-300 hover:scale-105 ${
-                          hasPending ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-lg hover:shadow-amber-200 text-white' :
-                          'bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 shadow-lg hover:shadow-green-200 text-white'
+                        className={`relative group transition-colors duration-200 ${
+                          hasPending ? 'bg-amber-500 hover:bg-amber-600 text-white' :
+                          'bg-green-500 hover:bg-green-600 text-white'
                         }`}
                       >
                         <DollarSign className={`h-4 w-4 mr-2 ${
@@ -729,8 +729,8 @@ export function DoctorManagement({}: DoctorManagementProps) {
                           {hasPending && (
                             <div className="absolute -top-1 -right-1">
                               <div className="relative">
-                                <div className="absolute h-2 w-2 bg-yellow-400 rounded-full animate-ping"></div>
-                                <div className="h-2 w-2 bg-yellow-300 rounded-full border border-white"></div>
+                                <div className="absolute h-3 w-3 bg-red-400 rounded-full animate-pulse opacity-75"></div>
+                                <div className="h-3 w-3 bg-red-500 rounded-full border-2 border-white shadow-lg"></div>
                               </div>
                             </div>
                           )}
