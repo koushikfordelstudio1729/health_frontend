@@ -272,10 +272,13 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
           }),
         )
         
+        // Automatically mark test as completed after successful upload
+        await updateTestStatus(testId, "completed")
+        
         // Refresh data
         fetchTestQueue()
         fetchDashboard()
-        showToast('Report uploaded successfully! Click "Submit Report" to mark as completed.', 'success')
+        showToast('Report uploaded successfully and test marked as completed!', 'success')
       }
     } catch (error: any) {
       console.error('Error uploading report:', error)
@@ -684,30 +687,11 @@ export function LabTechnicianDashboard({ selectedBranch, userRole }: LabTechnici
                                   <TableCell>{getStatusBadge(test.status)}</TableCell>
                                   <TableCell>{test.referringDoctor?.name}</TableCell>
                                   <TableCell>
-                                    <div className="flex gap-2">
-                                      <ReportUploadDialog 
-                                        test={test} 
-                                        onUpload={uploadReport} 
-                                        isUploading={uploadingReports[test.id]}
-                                      />
-                                      {test.reportUrl && (
-                                        <Button
-                                          size="sm"
-                                          variant="default"
-                                          onClick={() => updateTestStatus(test.id, "completed")}
-                                          disabled={updatingStatus[test.id]}
-                                        >
-                                          {updatingStatus[test.id] ? (
-                                            <>
-                                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                              Submitting...
-                                            </>
-                                          ) : (
-                                            "Submit Report"
-                                          )}
-                                        </Button>
-                                      )}
-                                    </div>
+                                    <ReportUploadDialog 
+                                      test={test} 
+                                      onUpload={uploadReport} 
+                                      isUploading={uploadingReports[test.id]}
+                                    />
                                   </TableCell>
                                 </TableRow>
                               ))}
@@ -840,24 +824,21 @@ function ReportUploadDialog({ test, onUpload, isUploading }: any) {
       }
     }}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
-          <Upload className="h-4 w-4 mr-2" />
-          Upload Report
+        <Button size="sm" variant="outline" disabled={isUploading}>
+          {isUploading ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Uploading...
+            </>
+          ) : (
+            <>
+              <Upload className="h-4 w-4 mr-2" />
+              Upload Report
+            </>
+          )}
         </Button>
       </DialogTrigger>
       <DialogContent>
-        {isUploading && (
-          <div className="absolute inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 rounded-lg">
-            <div className="bg-white p-6 rounded-lg shadow-lg flex items-center gap-3">
-              <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-              <div>
-                <p className="font-medium">Uploading Report...</p>
-                <p className="text-sm text-gray-600">Please wait while we process your file</p>
-              </div>
-            </div>
-          </div>
-        )}
-        
         <DialogHeader>
           <DialogTitle>Upload Test Report</DialogTitle>
           <DialogDescription>
@@ -916,7 +897,12 @@ function ReportViewDialog({ test, onDownload, fetchReports }: any) {
     setLoading(true)
     try {
       const reportData = await fetchReports(test.orderObjectId)
-      setReports(reportData)
+      // Filter reports to show only those for this specific test
+      const testSpecificReports = reportData.filter((report: any) => 
+        report.testId._id === test.testObjectId || 
+        report.testId.testName === test.testName
+      )
+      setReports(testSpecificReports)
     } catch (error) {
       console.error('Error loading reports:', error)
     } finally {
@@ -932,14 +918,14 @@ function ReportViewDialog({ test, onDownload, fetchReports }: any) {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" onClick={loadReports}>
-          View Reports
+          View Report
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Test Reports</DialogTitle>
+          <DialogTitle>Test Report</DialogTitle>
           <DialogDescription>
-            Reports for {test.testName} - {test.patientName}
+            Report for {test.testName} - {test.patientName}
           </DialogDescription>
         </DialogHeader>
 
@@ -948,7 +934,7 @@ function ReportViewDialog({ test, onDownload, fetchReports }: any) {
             <div className="text-center py-8">Loading reports...</div>
           ) : reports.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              No reports available for this test
+              No report available for this specific test
             </div>
           ) : (
             <div className="space-y-3">
