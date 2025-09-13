@@ -12,6 +12,14 @@ import {
   addBranchNamesToAllDoctors,
   clearError
 } from '@/store/slices/doctorSlice'
+import {
+  getDoctorCommissionsAsync,
+  getPendingCommissionsAsync,
+  payCommissionAsync,
+  bulkPayCommissionsAsync,
+  clearDoctorCommissions,
+  clearError as clearCommissionError
+} from '@/store/slices/commissionSlice'
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -27,6 +35,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { AlertCircle, DollarSign, TrendingUp, Calendar, CreditCard } from "lucide-react"
 import { Doctor } from '@/services/doctorService'
 
 
@@ -40,6 +51,15 @@ export function DoctorManagement({}: DoctorManagementProps) {
   const { branches, isLoading: branchesLoading } = useSelector((state: RootState) => state.branches)
   const { selectedBranch } = useSelector((state: RootState) => state.auth)
   const { doctors, isLoading, error } = useSelector((state: RootState) => state.doctors)
+  const { 
+    doctorCommissions, 
+    doctorCommissionSummary,
+    pendingCommissions,
+    pendingCommissionsSummary,
+    isLoading: commissionsLoading,
+    isPayingCommission,
+    error: commissionError 
+  } = useSelector((state: RootState) => state.commissions)
 
 
   const [newDoctor, setNewDoctor] = useState({
@@ -65,6 +85,16 @@ export function DoctorManagement({}: DoctorManagementProps) {
   
   // Edit doctor form state
   const [editDoctor, setEditDoctor] = useState<Doctor | null>(null)
+  
+  // Commission-related state
+  const [selectedDoctorForCommissions, setSelectedDoctorForCommissions] = useState<Doctor | null>(null)
+  const [isCommissionsDialogOpen, setIsCommissionsDialogOpen] = useState(false)
+  const [commissionDateRange, setCommissionDateRange] = useState({
+    startDate: '',
+    endDate: ''
+  })
+  const [commissionFilter, setCommissionFilter] = useState<'ALL' | 'PAID' | 'PENDING'>('ALL')
+  const [selectedCommissions, setSelectedCommissions] = useState<string[]>([])
   
   // Cache to prevent duplicate API calls - tracks the last branch we loaded doctors for
   const loadedBranchRef = useRef<string | null>(null)
@@ -256,6 +286,75 @@ export function DoctorManagement({}: DoctorManagementProps) {
     } catch (err: any) {
       console.error('Error updating doctor:', err)
     }
+  }
+
+  // Commission handlers
+  const handleViewCommissions = async (doctor: Doctor) => {
+    setSelectedDoctorForCommissions(doctor)
+    setIsCommissionsDialogOpen(true)
+    
+    // Fetch doctor's commissions
+    dispatch(getDoctorCommissionsAsync({
+      doctorId: doctor._id,
+      ...(commissionDateRange.startDate && { startDate: commissionDateRange.startDate }),
+      ...(commissionDateRange.endDate && { endDate: commissionDateRange.endDate }),
+      ...(commissionFilter !== 'ALL' && { paymentStatus: commissionFilter as 'PAID' | 'PENDING' })
+    }))
+  }
+
+  const handlePayCommission = async (commissionId: string) => {
+    try {
+      await dispatch(payCommissionAsync({ commissionId })).unwrap()
+      // Refresh commissions after payment
+      if (selectedDoctorForCommissions) {
+        dispatch(getDoctorCommissionsAsync({
+          doctorId: selectedDoctorForCommissions._id,
+          ...(commissionDateRange.startDate && { startDate: commissionDateRange.startDate }),
+          ...(commissionDateRange.endDate && { endDate: commissionDateRange.endDate }),
+          ...(commissionFilter !== 'ALL' && { paymentStatus: commissionFilter as 'PAID' | 'PENDING' })
+        }))
+      }
+    } catch (error) {
+      console.error('Error paying commission:', error)
+    }
+  }
+
+  const handleBulkPayCommissions = async () => {
+    if (selectedCommissions.length === 0) return
+    
+    try {
+      await dispatch(bulkPayCommissionsAsync({ commissionIds: selectedCommissions })).unwrap()
+      setSelectedCommissions([])
+      // Refresh commissions after bulk payment
+      if (selectedDoctorForCommissions) {
+        dispatch(getDoctorCommissionsAsync({
+          doctorId: selectedDoctorForCommissions._id,
+          ...(commissionDateRange.startDate && { startDate: commissionDateRange.startDate }),
+          ...(commissionDateRange.endDate && { endDate: commissionDateRange.endDate }),
+          ...(commissionFilter !== 'ALL' && { paymentStatus: commissionFilter as 'PAID' | 'PENDING' })
+        }))
+      }
+    } catch (error) {
+      console.error('Error bulk paying commissions:', error)
+    }
+  }
+
+  const handleCommissionFilterChange = () => {
+    if (selectedDoctorForCommissions) {
+      dispatch(getDoctorCommissionsAsync({
+        doctorId: selectedDoctorForCommissions._id,
+        ...(commissionDateRange.startDate && { startDate: commissionDateRange.startDate }),
+        ...(commissionDateRange.endDate && { endDate: commissionDateRange.endDate }),
+        ...(commissionFilter !== 'ALL' && { paymentStatus: commissionFilter as 'PAID' | 'PENDING' })
+      }))
+    }
+  }
+
+  const handleCloseCommissionsDialog = () => {
+    setIsCommissionsDialogOpen(false)
+    setSelectedDoctorForCommissions(null)
+    setSelectedCommissions([])
+    dispatch(clearDoctorCommissions())
   }
 
   const filteredDoctors = (doctors || []).filter((doctor) => {
@@ -568,6 +667,10 @@ export function DoctorManagement({}: DoctorManagementProps) {
                   <Button variant="outline" size="sm" onClick={() => handleEditDetails(doctor)}>
                     Edit Details
                   </Button>
+                  <Button variant="outline" size="sm" onClick={() => handleViewCommissions(doctor)}>
+                    <DollarSign className="h-4 w-4 mr-1" />
+                    Commissions
+                  </Button>
                   {/* <Select onValueChange={(value) => updateDoctorStatus(doctor._id, value)}>
                     <SelectTrigger className="w-32 h-8">
                       <SelectValue placeholder="Status" />
@@ -879,6 +982,265 @@ export function DoctorManagement({}: DoctorManagementProps) {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Commission Management Dialog */}
+      <Dialog open={isCommissionsDialogOpen} onOpenChange={setIsCommissionsDialogOpen}>
+        <DialogContent className="w-[98vw] max-w-none sm:max-w-7xl max-h-[90vh] overflow-hidden flex flex-col p-0 !w-[98vw] !max-w-7xl">
+          <DialogHeader className="px-6 py-4 border-b">
+            <DialogTitle className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5" />
+              Commission Management - {selectedDoctorForCommissions?.name}
+            </DialogTitle>
+            <DialogDescription>
+              View and manage doctor commissions, payments, and earnings
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-y-auto p-6">
+            {selectedDoctorForCommissions && (
+              <Tabs defaultValue="commissions" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="commissions">Commission Details</TabsTrigger>
+                  <TabsTrigger value="summary">Summary & Reports</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="commissions" className="space-y-4">
+                  {/* Filters */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-lg">Filters & Actions</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div>
+                          <Label>Start Date</Label>
+                          <Input
+                            type="date"
+                            value={commissionDateRange.startDate}
+                            onChange={(e) => setCommissionDateRange(prev => ({ ...prev, startDate: e.target.value }))}
+                          />
+                        </div>
+                        <div>
+                          <Label>End Date</Label>
+                          <Input
+                            type="date"
+                            value={commissionDateRange.endDate}
+                            onChange={(e) => setCommissionDateRange(prev => ({ ...prev, endDate: e.target.value }))}
+                          />
+                        </div>
+                        <div>
+                          <Label>Status Filter</Label>
+                          <Select value={commissionFilter} onValueChange={(value: 'ALL' | 'PAID' | 'PENDING') => setCommissionFilter(value)}>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="ALL">All Commissions</SelectItem>
+                              <SelectItem value="PENDING">Pending Only</SelectItem>
+                              <SelectItem value="PAID">Paid Only</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="flex items-end gap-2">
+                          <Button onClick={handleCommissionFilterChange} disabled={commissionsLoading}>
+                            Apply Filters
+                          </Button>
+                          {selectedCommissions.length > 0 && (
+                            <Button 
+                              onClick={handleBulkPayCommissions} 
+                              disabled={isPayingCommission}
+                              className="bg-green-600 hover:bg-green-700"
+                            >
+                              Pay Selected ({selectedCommissions.length})
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Commissions Table */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Commission Records</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {commissionsLoading ? (
+                        <div className="text-center py-8">Loading commissions...</div>
+                      ) : commissionError ? (
+                        <div className="text-center py-8 text-red-500">Error: {commissionError}</div>
+                      ) : doctorCommissions.length > 0 ? (
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-12">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedCommissions.length === doctorCommissions.filter(c => c.paymentStatus === 'PENDING').length}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedCommissions(doctorCommissions.filter(c => c.paymentStatus === 'PENDING').map(c => c._id))
+                                    } else {
+                                      setSelectedCommissions([])
+                                    }
+                                  }}
+                                />
+                              </TableHead>
+                              <TableHead>Order ID</TableHead>
+                              <TableHead>Amount</TableHead>
+                              <TableHead>Percentage</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead>Date</TableHead>
+                              <TableHead>Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {doctorCommissions.map((commission) => (
+                              <TableRow key={commission._id}>
+                                <TableCell>
+                                  {commission.paymentStatus === 'PENDING' && (
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedCommissions.includes(commission._id)}
+                                      onChange={(e) => {
+                                        if (e.target.checked) {
+                                          setSelectedCommissions(prev => [...prev, commission._id])
+                                        } else {
+                                          setSelectedCommissions(prev => prev.filter(id => id !== commission._id))
+                                        }
+                                      }}
+                                    />
+                                  )}
+                                </TableCell>
+                                <TableCell className="font-medium">
+                                  {commission.orderId.orderId}
+                                </TableCell>
+                                <TableCell>₹{commission.amount.toLocaleString()}</TableCell>
+                                <TableCell>{commission.percentage}%</TableCell>
+                                <TableCell>
+                                  <Badge variant={commission.paymentStatus === 'PAID' ? 'default' : 'secondary'}>
+                                    {commission.paymentStatus}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  {new Date(commission.calculatedDate).toLocaleDateString()}
+                                </TableCell>
+                                <TableCell>
+                                  {commission.paymentStatus === 'PENDING' && (
+                                    <Button
+                                      size="sm"
+                                      onClick={() => handlePayCommission(commission._id)}
+                                      disabled={isPayingCommission}
+                                      className="bg-green-600 hover:bg-green-700"
+                                    >
+                                      <CreditCard className="h-4 w-4 mr-1" />
+                                      Pay
+                                    </Button>
+                                  )}
+                                  {commission.paymentStatus === 'PAID' && commission.paymentDate && (
+                                    <span className="text-sm text-green-600">
+                                      Paid on {new Date(commission.paymentDate).toLocaleDateString()}
+                                    </span>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      ) : (
+                        <div className="text-center py-8 text-muted-foreground">
+                          No commissions found for the selected criteria
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                <TabsContent value="summary" className="space-y-4">
+                  {/* Summary Cards */}
+                  {doctorCommissionSummary && (
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                      <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                          <CardTitle className="text-sm font-medium">Total Commissions</CardTitle>
+                          <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-2xl font-bold">{doctorCommissionSummary.totalCommissions}</div>
+                        </CardContent>
+                      </Card>
+                      <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                          <CardTitle className="text-sm font-medium">Total Earnings</CardTitle>
+                          <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-2xl font-bold">₹{doctorCommissionSummary.totalAmount.toLocaleString()}</div>
+                        </CardContent>
+                      </Card>
+                      <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                          <CardTitle className="text-sm font-medium">Paid Amount</CardTitle>
+                          <CreditCard className="h-4 w-4 text-green-600" />
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-2xl font-bold text-green-600">₹{doctorCommissionSummary.paidAmount.toLocaleString()}</div>
+                        </CardContent>
+                      </Card>
+                      <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                          <CardTitle className="text-sm font-medium">Pending Amount</CardTitle>
+                          <AlertCircle className="h-4 w-4 text-orange-600" />
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-2xl font-bold text-orange-600">₹{doctorCommissionSummary.pendingAmount.toLocaleString()}</div>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  )}
+
+                  {/* Doctor Info */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Doctor Information</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <Label>Name</Label>
+                        <p className="text-sm text-muted-foreground">{selectedDoctorForCommissions.name}</p>
+                      </div>
+                      <div>
+                        <Label>Doctor ID</Label>
+                        <p className="text-sm text-muted-foreground">{selectedDoctorForCommissions.doctorId}</p>
+                      </div>
+                      <div>
+                        <Label>Specialization</Label>
+                        <p className="text-sm text-muted-foreground">{selectedDoctorForCommissions.specialization}</p>
+                      </div>
+                      <div>
+                        <Label>Commission Rate</Label>
+                        <p className="text-sm text-muted-foreground">{selectedDoctorForCommissions.commissionRate}%</p>
+                      </div>
+                      <div>
+                        <Label>Consultation Fee</Label>
+                        <p className="text-sm text-muted-foreground">₹{selectedDoctorForCommissions.consultationFee}</p>
+                      </div>
+                      <div>
+                        <Label>Contact</Label>
+                        <p className="text-sm text-muted-foreground">{selectedDoctorForCommissions.contact}</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              </Tabs>
+            )}
+          </div>
+
+          <div className="border-t px-6 py-4 flex justify-end">
+            <Button onClick={handleCloseCommissionsDialog}>Close</Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
