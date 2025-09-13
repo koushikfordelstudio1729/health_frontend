@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
-import { INVENTORY_CATEGORIES } from "@/services/inventoryService"
+import { INVENTORY_CATEGORIES, inventoryService } from "@/services/inventoryService"
 
 interface InventoryManagementProps {
   user: any
@@ -126,6 +126,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
     location: "",
     expiryDate: "",
     batchNumber: "",
+    branchId: "",
   })
 
   const [isAddingItemDialog, setIsAddingItemDialog] = useState(false)
@@ -159,6 +160,9 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
   }
 
   // Convert Redux items to local format for compatibility
+  console.log('selectedBranch from Redux:', selectedBranch)
+  console.log('Raw inventory items from API:', inventory.length)
+
   const convertedInventory: LocalInventoryItem[] = inventory.map(item => ({
     id: item._id,
     _id: item._id,
@@ -206,9 +210,36 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
   const handleStatusChange = (value: string) => {
     dispatch(setStatusFilter(value))
   }
+
   
   const handlePageChange = (page: number) => {
     dispatch(setPage(page))
+  }
+
+  // Helper function to refresh inventory data with branch support
+  const refreshInventoryData = () => {
+    const params: any = {
+      page: pagination.page,
+      limit: pagination.limit,
+    }
+    
+    if (filters.search) {
+      params.search = filters.search
+    }
+    if (filters.category !== 'all') {
+      params.category = getCategoryValue(filters.category)
+    }
+    if (filters.status === 'Low Stock') {
+      params.lowStock = 'true'
+    }
+    
+    // Add branchId from selectedBranch state
+    if (selectedBranch) {
+      params.branchId = selectedBranch
+    }
+    
+    console.log('Refresh API call params with selectedBranch:', params, 'selectedBranch:', selectedBranch)
+    dispatch(fetchInventoryItemsAsync(params))
   }
 
   // Load data on component mount and when filters change
@@ -231,15 +262,24 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         params.lowStock = 'true'
       }
       
-      // Load inventory items
+      // Add branchId from selectedBranch state
+      if (selectedBranch) {
+        params.branchId = selectedBranch
+      }
+      
+      console.log('API call params with selectedBranch:', params, 'selectedBranch:', selectedBranch)
       dispatch(fetchInventoryItemsAsync(params))
     }
 
     // Load alerts and report only on initial mount
-    const isInitialLoad = pagination.page === 1 && !filters.search && filters.category === 'all' && filters.status === 'all'
+    const isInitialLoad = pagination.page === 1 && !filters.search && filters.category === 'all' && filters.status === 'all' && filters.branchId === 'all'
     if (isInitialLoad) {
       dispatch(fetchStockAlertsAsync())
       dispatch(fetchInventoryReportAsync())
+    } else if (filters.branchId !== 'all') {
+      // Load branch-specific alerts and report when branch is selected
+      dispatch(fetchStockAlertsByBranchAsync(filters.branchId))
+      dispatch(fetchInventoryReportByBranchAsync({ branchId: filters.branchId }))
     }
 
     loadData()
@@ -250,7 +290,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         dispatch(clearError())
       }
     }
-  }, [dispatch, pagination.page, pagination.limit, filters])
+  }, [dispatch, pagination.page, pagination.limit, filters, selectedBranch])
 
   // Populate edit form when dialog opens
   useEffect(() => {
@@ -268,13 +308,11 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
     }
   }, [dialogs.isEditingItem, dialogs.selectedItem])
 
+
   const handleAddItem = async () => {
     try {
-      console.log('Current user data:', currentUser)
-      console.log('User prop data:', user)
-      
-      const branchId = currentUser?.branchId || currentUser?.branch || user?.branchId || user?.branch || 'default'
-      console.log('Using branchId:', branchId)
+      const branchId = selectedBranch || newItem.branchId
+      console.log('Adding item with branchId:', branchId, 'selectedBranch:', selectedBranch)
       
       const itemData = {
         itemName: newItem.name,
@@ -302,26 +340,12 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         location: "",
         expiryDate: "",
         batchNumber: "",
+        branchId: selectedBranch || "",
       })
       setIsAddingItemDialog(false)
       
-      // Refresh the list
-      const params: any = {
-        page: pagination.page,
-        limit: pagination.limit,
-      }
-      
-      if (filters.search) {
-        params.search = filters.search
-      }
-      if (filters.category !== 'all') {
-        params.category = getCategoryValue(filters.category)
-      }
-      if (filters.status === 'Low Stock') {
-        params.lowStock = 'true'
-      }
-      
-      dispatch(fetchInventoryItemsAsync(params))
+      // Refresh the list with branch ID
+      refreshInventoryData()
     } catch (error) {
       console.error('Failed to add item:', error)
     }
@@ -336,22 +360,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
       })).unwrap()
       
       // Refresh the list to get updated data
-      const params: any = {
-        page: pagination.page,
-        limit: pagination.limit,
-      }
-      
-      if (filters.search) {
-        params.search = filters.search
-      }
-      if (filters.category !== 'all') {
-        params.category = getCategoryValue(filters.category)
-      }
-      if (filters.status === 'Low Stock') {
-        params.lowStock = 'true'
-      }
-      
-      dispatch(fetchInventoryItemsAsync(params))
+      refreshInventoryData()
     } catch (error) {
       console.error('Failed to update stock:', error)
     }
@@ -386,22 +395,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
       dispatch(closeEditDialog())
       
       // Refresh the list to get updated data
-      const params: any = {
-        page: pagination.page,
-        limit: pagination.limit,
-      }
-      
-      if (filters.search) {
-        params.search = filters.search
-      }
-      if (filters.category !== 'all') {
-        params.category = getCategoryValue(filters.category)
-      }
-      if (filters.status === 'Low Stock') {
-        params.lowStock = 'true'
-      }
-      
-      dispatch(fetchInventoryItemsAsync(params))
+      refreshInventoryData()
     } catch (error) {
       console.error('Failed to update item:', error)
     }
@@ -419,18 +413,41 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
     return matchesSearch && matchesCategory && matchesStatus
   })
 
-  const getStatusColor = (status: string) => {
+  console.log('Filtered inventory after UI filters:', filteredInventory.length)
+  console.log('Filter conditions:', { search: filters.search, category: filters.category, status: filters.status })
+
+  const getStatusBadge = (status: string) => {
     switch (status) {
       case "In Stock":
-        return "bg-primary"
+        return {
+          variant: "default" as const,
+          className: "bg-green-100 text-green-800 border-green-200 hover:bg-green-100",
+          icon: "✓"
+        }
       case "Low Stock":
-        return "bg-secondary"
+        return {
+          variant: "secondary" as const,
+          className: "bg-orange-100 text-orange-800 border-orange-200 hover:bg-orange-100",
+          icon: "⚠"
+        }
       case "Out of Stock":
-        return "bg-destructive"
+        return {
+          variant: "destructive" as const,
+          className: "bg-red-100 text-red-800 border-red-200 hover:bg-red-100",
+          icon: "✗"
+        }
       case "Expired":
-        return "bg-muted"
+        return {
+          variant: "secondary" as const,
+          className: "bg-gray-100 text-gray-800 border-gray-200 hover:bg-gray-100",
+          icon: "⏰"
+        }
       default:
-        return "bg-muted"
+        return {
+          variant: "secondary" as const,
+          className: "bg-gray-100 text-gray-800 border-gray-200 hover:bg-gray-100",
+          icon: "?"
+        }
     }
   }
 
@@ -440,15 +457,15 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
   }
 
   const getLowStockItems = () => {
-    return convertedInventory.filter((item) => item.currentStock <= item.minStock)
+    return filteredInventory.filter((item) => item.currentStock <= item.minStock)
   }
 
   const getOutOfStockItems = () => {
-    return convertedInventory.filter((item) => item.currentStock === 0)
+    return filteredInventory.filter((item) => item.currentStock === 0)
   }
 
   const getTotalInventoryValue = () => {
-    return convertedInventory.reduce((sum, item) => sum + item.currentStock * item.unitPrice, 0)
+    return filteredInventory.reduce((sum, item) => sum + item.currentStock * item.unitPrice, 0)
   }
 
   if (isLoading && convertedInventory.length === 0) {
@@ -490,14 +507,25 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
             </DialogTrigger>
             <DialogContent className="max-w-2xl">
               <DialogHeader>
-                <DialogTitle>Add New Inventory Item</DialogTitle>
-                <DialogDescription>
-                  <div>Add a new item to the inventory system</div>
-                  <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-md">
-                    <span className="text-sm font-medium text-blue-800">
-                      Adding to: {getCurrentBranchName()}
+                <DialogTitle className="flex items-center gap-2">
+                  Add New Inventory Item
+                  <div className={`ml-auto px-3 py-1 rounded-full ${
+                    selectedBranch 
+                      ? 'bg-blue-100 border border-blue-300' 
+                      : 'bg-orange-100 border border-orange-300'
+                  }`}>
+                    <span className={`text-xs font-medium ${
+                      selectedBranch ? 'text-blue-800' : 'text-orange-800'
+                    }`}>
+                      Branch: {selectedBranch ? selectedBranch.slice(-6) : 'Not Selected'}
                     </span>
                   </div>
+                </DialogTitle>
+                <DialogDescription>
+                  {selectedBranch 
+                    ? 'Add a new item to the inventory system for the current branch'
+                    : 'Please select a branch first to add inventory items'
+                  }
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
@@ -561,7 +589,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="unitPrice">Unit Price ($)</Label>
+                    <Label htmlFor="unitPrice">Unit Price (₹)</Label>
                     <Input
                       id="unitPrice"
                       type="number"
@@ -658,7 +686,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 <span className="text-2xl">📦</span>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{report?.summary?.totalItems || convertedInventory.length}</div>
+                <div className="text-2xl font-bold">{filteredInventory.length}</div>
                 <p className="text-xs text-muted-foreground">Inventory items</p>
               </CardContent>
             </Card>
@@ -670,7 +698,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-secondary">
-                  {alerts?.summary?.warningAlerts || getLowStockItems().length}
+                  {getLowStockItems().length}
                 </div>
                 <p className="text-xs text-muted-foreground">Items need restocking</p>
               </CardContent>
@@ -694,7 +722,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  ${(report?.summary?.totalValue || getTotalInventoryValue()).toLocaleString()}
+                  ₹{getTotalInventoryValue().toLocaleString()}
                 </div>
                 <p className="text-xs text-muted-foreground">Inventory value</p>
               </CardContent>
@@ -710,80 +738,54 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                     <div>
                       <CardTitle className="flex items-center gap-2">
                         {item.name}
-                        <Badge variant="secondary">{item.itemId || item.id}</Badge>
-                        <Badge className={getStatusColor(item.status)}>{item.status}</Badge>
+                        <Badge 
+                          variant={getStatusBadge(item.status).variant}
+                          className={getStatusBadge(item.status).className}
+                        >
+                          <span className="mr-1">{getStatusBadge(item.status).icon}</span>
+                          {item.status}
+                        </Badge>
                       </CardTitle>
                       <CardDescription>
-                        {item.category} • {item.supplier} • Location: {item.location || "N/A"}
+                        {item.category} • {item.supplier}
                       </CardDescription>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm text-muted-foreground">Batch: {item.batchNumber || "N/A"}</p>
                       <p className="text-sm text-muted-foreground">Expires: {item.expiryDate}</p>
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid md:grid-cols-3 gap-4">
-                    <div>
-                      <p className="text-sm font-medium text-foreground mb-2">Stock Information</p>
-                      <div className="space-y-1 text-sm">
-                        <div className="flex justify-between">
-                          <span>Current Stock:</span>
-                          <span className="font-medium">{item.currentStock}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Min Stock:</span>
-                          <span className="font-medium">{item.minStock}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Max Stock:</span>
-                          <span className="font-medium">{item.maxStock}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Unit Price:</span>
-                          <span className="font-medium">${item.unitPrice}</span>
-                        </div>
+                  <div className="space-y-3">
+                    {/* Stock Information */}
+                    <div className="grid grid-cols-3 gap-4 text-sm">
+                      <div>
+                        <p className="text-muted-foreground">Current Stock</p>
+                        <p className="font-semibold text-lg">{item.currentStock} units</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Min Required</p>
+                        <p className="font-medium">{item.minStock} units</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Max Capacity</p>
+                        <p className="font-medium">{item.maxStock} units</p>
                       </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-medium text-foreground mb-2">Stock Level</p>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm">Capacity</span>
-                          <span className="text-sm">{getStockLevel(item)}%</span>
-                        </div>
-                        <Progress value={parseFloat(getStockLevel(item))} />
-                        <p className="text-xs text-muted-foreground">
-                          {item.currentStock} / {item.maxStock} units
-                        </p>
+
+                    {/* Price and Actions */}
+                    <div className="flex items-center justify-between pt-2 border-t">
+                      <div>
+                        <p className="text-muted-foreground text-sm">Unit Price</p>
+                        <p className="font-semibold">₹{item.unitPrice}</p>
                       </div>
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-foreground mb-2">Actions</p>
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <Label htmlFor={`stock-${item.id}`} className="text-sm">
-                            Update Stock:
-                          </Label>
-                          <Input
-                            id={`stock-${item.id}`}
-                            type="number"
-                            defaultValue={item.currentStock}
-                            className="w-20 h-8"
-                            onBlur={(e) => updateStock(item._id || item.id, parseInt(e.target.value) || 0)}
-                          />
-                        </div>
-                        <div className="flex gap-1">
-                          <Button 
-                            variant="outline" 
-                            size="sm"
-                            onClick={() => handleEditItem(item)}
-                          >
-                            Edit
-                          </Button>
-                        </div>
-                      </div>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => handleEditItem(item)}
+                      >
+                        Edit
+                      </Button>
                     </div>
                   </div>
                 </CardContent>
@@ -921,12 +923,12 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 <div className="space-y-4">
                   <div className="flex justify-between items-center">
                     <span>Total Items</span>
-                    <span className="font-bold">{report?.summary?.totalItems || convertedInventory.length}</span>
+                    <span className="font-bold">{filteredInventory.length}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span>In Stock</span>
                     <span className="font-bold text-primary">
-                      {convertedInventory.filter((i) => i.status === "In Stock").length}
+                      {filteredInventory.filter((i) => i.status === "In Stock").length}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
@@ -940,7 +942,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                   <div className="flex justify-between items-center">
                     <span>Total Value</span>
                     <span className="font-bold">
-                      ${(report?.summary?.totalValue || getTotalInventoryValue()).toLocaleString()}
+                      ₹{getTotalInventoryValue().toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -954,29 +956,27 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {(report?.categoryBreakdown || categories.map((category: string) => {
-                    const categoryItems = convertedInventory.filter((item: LocalInventoryItem) => item.category === category)
+                  {categories.map((category: string) => {
+                    const categoryItems = filteredInventory.filter((item: LocalInventoryItem) => item.category === category)
                     const categoryValue = categoryItems.reduce(
                       (sum: number, item: LocalInventoryItem) => sum + item.currentStock * item.unitPrice,
                       0,
                     )
-                    return {
-                      _id: category,
-                      totalItems: categoryItems.length,
-                      totalValue: categoryValue,
-                      lowStockItems: categoryItems.filter((item: LocalInventoryItem) => item.status === "Low Stock").length
-                    }
-                  })).map((category: any) => (
-                    <div key={category._id} className="flex justify-between items-center">
-                      <span>{category._id}</span>
-                      <div className="text-right">
-                        <span className="font-bold">{category.totalItems} items</span>
-                        <span className="text-sm text-muted-foreground ml-2">
-                          ${category.totalValue.toLocaleString()}
-                        </span>
+                    // Only show categories that have items
+                    if (categoryItems.length === 0) return null
+                    
+                    return (
+                      <div key={category} className="flex justify-between items-center">
+                        <span>{category}</span>
+                        <div className="text-right">
+                          <span className="font-bold">{categoryItems.length} items</span>
+                          <span className="text-sm text-muted-foreground ml-2">
+                            ₹{categoryValue.toLocaleString()}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -1051,7 +1051,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="edit-unit-price" className="text-right">
-                Unit Price
+                Unit Price (₹)
               </Label>
               <Input
                 id="edit-unit-price"

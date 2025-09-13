@@ -25,6 +25,7 @@ export interface InventoryState {
     search: string
     category: string
     status: string
+    branchId: string
   }
   dialogs: {
     isEditingItem: boolean
@@ -53,7 +54,8 @@ const initialState: InventoryState = {
   filters: {
     search: '',
     category: 'all',
-    status: 'all'
+    status: 'all',
+    branchId: 'all'
   },
   dialogs: {
     isEditingItem: false,
@@ -218,6 +220,71 @@ export const fetchInventoryReportAsync = createAsyncThunk<
   }
 })
 
+export const fetchInventoryItemsByBranchAsync = createAsyncThunk<
+  { items: InventoryItem[], pagination: any },
+  { branchId: string; params?: Omit<InventoryParams, 'branchId'> },
+  { rejectValue: string }
+>('inventory/fetchItemsByBranch', async ({ branchId, params = {} }, { rejectWithValue }) => {
+  try {
+    console.log('Fetching inventory items for branch:', branchId, 'with params:', params)
+    const response = await inventoryService.getItemsByBranch(branchId, params)
+    
+    if (response.success) {
+      return {
+        items: response.data,
+        pagination: response.pagination
+      }
+    } else {
+      return rejectWithValue(response.message)
+    }
+  } catch (error: any) {
+    console.error('Fetch inventory items by branch error:', error)
+    const errorMessage = error.response?.data?.message || error.message || 'Failed to fetch inventory items'
+    return rejectWithValue(errorMessage)
+  }
+})
+
+export const fetchStockAlertsByBranchAsync = createAsyncThunk<
+  StockAlerts,
+  string,
+  { rejectValue: string }
+>('inventory/fetchAlertsByBranch', async (branchId, { rejectWithValue }) => {
+  try {
+    console.log('Fetching stock alerts for branch:', branchId)
+    const response = await inventoryService.getAlertsByBranch(branchId)
+    
+    if (response.success) {
+      return response.data
+    } else {
+      return rejectWithValue(response.message)
+    }
+  } catch (error: any) {
+    console.error('Fetch stock alerts by branch error:', error)
+    const errorMessage = error.response?.data?.message || error.message || 'Failed to fetch stock alerts'
+    return rejectWithValue(errorMessage)
+  }
+})
+
+export const fetchInventoryReportByBranchAsync = createAsyncThunk<
+  InventoryReport,
+  { branchId: string; params?: { startDate?: string; endDate?: string } },
+  { rejectValue: string }
+>('inventory/fetchReportByBranch', async ({ branchId, params = {} }, { rejectWithValue }) => {
+  try {
+    console.log('Fetching inventory report for branch:', branchId, 'with params:', params)
+    const response = await inventoryService.getReportByBranch(branchId, params)
+    
+    if (response.success) {
+      return response.data
+    } else {
+      return rejectWithValue(response.message)
+    }
+  } catch (error: any) {
+    console.error('Fetch inventory report by branch error:', error)
+    const errorMessage = error.response?.data?.message || error.message || 'Failed to fetch inventory report'
+    return rejectWithValue(errorMessage)
+  }
+})
 
 const inventorySlice = createSlice({
   name: 'inventory',
@@ -238,6 +305,10 @@ const inventorySlice = createSlice({
       state.filters.status = action.payload
       state.pagination.page = 1 // Reset to first page when filtering
     },
+    setBranchFilter: (state, action: PayloadAction<string>) => {
+      state.filters.branchId = action.payload
+      state.pagination.page = 1 // Reset to first page when filtering
+    },
     setPage: (state, action: PayloadAction<number>) => {
       state.pagination.page = action.payload
     },
@@ -249,7 +320,8 @@ const inventorySlice = createSlice({
       state.filters = {
         search: '',
         category: 'all',
-        status: 'all'
+        status: 'all',
+        branchId: 'all'
       }
       state.pagination.page = 1
     },
@@ -378,6 +450,46 @@ const inventorySlice = createSlice({
       .addCase(fetchInventoryReportAsync.rejected, (state, action) => {
         state.error = action.payload || 'Failed to fetch inventory report'
       })
+
+      // Fetch inventory items by branch
+      .addCase(fetchInventoryItemsByBranchAsync.pending, (state) => {
+        state.isLoading = true
+        state.error = null
+      })
+      .addCase(fetchInventoryItemsByBranchAsync.fulfilled, (state, action) => {
+        state.isLoading = false
+        state.items = action.payload.items
+        state.pagination = action.payload.pagination
+        state.error = null
+      })
+      .addCase(fetchInventoryItemsByBranchAsync.rejected, (state, action) => {
+        state.isLoading = false
+        state.error = action.payload || 'Failed to fetch inventory items'
+      })
+
+      // Fetch stock alerts by branch
+      .addCase(fetchStockAlertsByBranchAsync.pending, (state) => {
+        state.error = null
+      })
+      .addCase(fetchStockAlertsByBranchAsync.fulfilled, (state, action) => {
+        state.alerts = action.payload
+        state.error = null
+      })
+      .addCase(fetchStockAlertsByBranchAsync.rejected, (state, action) => {
+        state.error = action.payload || 'Failed to fetch stock alerts'
+      })
+
+      // Fetch inventory report by branch
+      .addCase(fetchInventoryReportByBranchAsync.pending, (state) => {
+        state.error = null
+      })
+      .addCase(fetchInventoryReportByBranchAsync.fulfilled, (state, action) => {
+        state.report = action.payload
+        state.error = null
+      })
+      .addCase(fetchInventoryReportByBranchAsync.rejected, (state, action) => {
+        state.error = action.payload || 'Failed to fetch inventory report'
+      })
   },
 })
 
@@ -386,6 +498,7 @@ export const {
   setSearchFilter,
   setCategoryFilter, 
   setStatusFilter,
+  setBranchFilter,
   setPage,
   setLimit,
   clearFilters,
