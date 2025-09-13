@@ -1,6 +1,23 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useDispatch, useSelector } from 'react-redux'
+import type { RootState, AppDispatch } from '@/store'
+import {
+  fetchInventoryItemsAsync,
+  addInventoryItemAsync,
+  updateInventoryItemAsync,
+  fetchStockAlertsAsync,
+  sendStockAlertsAsync,
+  fetchInventoryReportAsync,
+  setSearchFilter,
+  setCategoryFilter,
+  setStatusFilter,
+  setPage,
+  clearError,
+  openEditDialog,
+  closeEditDialog
+} from '@/store/slices/inventorySlice'
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -15,154 +32,92 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
+import { INVENTORY_CATEGORIES } from "@/services/inventoryService"
 
 interface InventoryManagementProps {
   user: any
 }
 
+interface LocalInventoryItem {
+  id: string
+  _id?: string
+  itemId?: string
+  name: string
+  itemName?: string
+  category: string
+  currentStock: number
+  quantity?: number
+  minStock: number
+  minStockLevel?: number
+  maxStock: number
+  maxStockLevel?: number
+  unitPrice: number
+  supplier: string
+  location?: string
+  expiryDate: string
+  batchNumber?: string
+  lastRestocked?: string
+  lastUpdated?: string
+  createdAt?: string
+  updatedAt?: string
+  branchId?: string
+  status: string
+}
+
+
 export function InventoryManagement({ user }: InventoryManagementProps) {
-  const [inventory, setInventory] = useState([
-    {
-      id: "INV001",
-      name: "Disposable Syringes (10ml)",
-      category: "Medical Supplies",
-      currentStock: 150,
-      minStock: 50,
-      maxStock: 500,
-      unitPrice: 0.75,
-      supplier: "MedSupply Co.",
-      location: "Storage Room A",
-      expiryDate: "2025-06-15",
-      batchNumber: "SYR2024001",
-      lastRestocked: "2024-01-10",
-      status: "In Stock",
-    },
-    {
-      id: "INV002",
-      name: "Blood Collection Tubes",
-      category: "Lab Supplies",
-      currentStock: 25,
-      minStock: 100,
-      maxStock: 1000,
-      unitPrice: 0.45,
-      supplier: "LabTech Solutions",
-      location: "Lab Storage",
-      expiryDate: "2024-12-31",
-      batchNumber: "BCT2024002",
-      lastRestocked: "2024-01-05",
-      status: "Low Stock",
-    },
-    {
-      id: "INV003",
-      name: "Surgical Gloves (Box of 100)",
-      category: "PPE",
-      currentStock: 0,
-      minStock: 20,
-      maxStock: 200,
-      unitPrice: 12.5,
-      supplier: "SafeGuard Medical",
-      location: "PPE Storage",
-      expiryDate: "2026-03-20",
-      batchNumber: "GLV2024003",
-      lastRestocked: "2023-12-20",
-      status: "Out of Stock",
-    },
-    {
-      id: "INV004",
-      name: "X-Ray Film (14x17 inch)",
-      category: "Radiology",
-      currentStock: 75,
-      minStock: 30,
-      maxStock: 200,
-      unitPrice: 8.25,
-      supplier: "Imaging Plus",
-      location: "Radiology Dept",
-      expiryDate: "2025-09-10",
-      batchNumber: "XRF2024004",
-      lastRestocked: "2024-01-12",
-      status: "In Stock",
-    },
-    {
-      id: "INV005",
-      name: "Cardiac Monitor Electrodes",
-      category: "Medical Equipment",
-      currentStock: 200,
-      minStock: 50,
-      maxStock: 500,
-      unitPrice: 1.2,
-      supplier: "CardioTech Inc.",
-      location: "Cardiology Unit",
-      expiryDate: "2025-11-30",
-      batchNumber: "CME2024005",
-      lastRestocked: "2024-01-08",
-      status: "In Stock",
-    },
-  ])
+  const dispatch = useDispatch<AppDispatch>()
+  const { 
+    items: inventory, 
+    alerts, 
+    report, 
+    pagination, 
+    filters, 
+    dialogs,
+    isLoading, 
+    isAddingItem, 
+    isSendingAlerts, 
+    error 
+  } = useSelector((state: RootState) => state.inventory)
+  
+  // Get current user from Redux (fallback to props)
+  const currentUser = useSelector((state: RootState) => state.auth.user) || user
+  const selectedBranch = useSelector((state: RootState) => state.auth.selectedBranch)
+  
+  // Branch names mapping
+  const branchNames = {
+    downtown: "Downtown Medical Center",
+    uptown: "Uptown Health Clinic",
+    westside: "Westside Community Hospital",
+    eastside: "Eastside Medical Plaza",
+  }
+  
+  // Get the display name for the current branch
+  const getCurrentBranchName = () => {
+    const branchId = selectedBranch || currentUser?.branchId || currentUser?.branch || user?.branchId || user?.branch
+    console.log('getCurrentBranchName debug:', {
+      selectedBranch,
+      currentUserBranchId: currentUser?.branchId,
+      currentUserBranch: currentUser?.branch,
+      userBranchId: user?.branchId,
+      userBranch: user?.branch,
+      finalBranchId: branchId,
+      branchNames,
+      result: branchId && branchNames[branchId as keyof typeof branchNames] ? branchNames[branchId as keyof typeof branchNames] : 'Current Branch'
+    })
+    if (branchId && branchNames[branchId as keyof typeof branchNames]) {
+      return branchNames[branchId as keyof typeof branchNames]
+    }
+    return 'Current Branch'
+  }
 
-  const [suppliers, setSuppliers] = useState([
-    {
-      id: "SUP001",
-      name: "MedSupply Co.",
-      contact: "John Anderson",
-      phone: "+1-555-0301",
-      email: "orders@medsupply.com",
-      address: "123 Medical Ave, Healthcare City, HC 12345",
-      rating: 4.8,
-      deliveryTime: "2-3 days",
-    },
-    {
-      id: "SUP002",
-      name: "LabTech Solutions",
-      contact: "Sarah Mitchell",
-      phone: "+1-555-0302",
-      email: "sales@labtech.com",
-      address: "456 Lab Street, Science Park, SP 67890",
-      rating: 4.6,
-      deliveryTime: "1-2 days",
-    },
-    {
-      id: "SUP003",
-      name: "SafeGuard Medical",
-      contact: "Mike Roberts",
-      phone: "+1-555-0303",
-      email: "info@safeguard.com",
-      address: "789 Safety Blvd, Protection City, PC 54321",
-      rating: 4.9,
-      deliveryTime: "3-5 days",
-    },
-  ])
-
-  const [orders, setOrders] = useState([
-    {
-      id: "PO001",
-      supplierId: "SUP002",
-      supplierName: "LabTech Solutions",
-      items: [{ itemId: "INV002", itemName: "Blood Collection Tubes", quantity: 500, unitPrice: 0.45 }],
-      totalAmount: 225,
-      orderDate: "2024-01-15",
-      expectedDelivery: "2024-01-17",
-      status: "Pending",
-      notes: "Urgent restock needed",
-    },
-    {
-      id: "PO002",
-      supplierId: "SUP003",
-      supplierName: "SafeGuard Medical",
-      items: [{ itemId: "INV003", itemName: "Surgical Gloves (Box of 100)", quantity: 50, unitPrice: 12.5 }],
-      totalAmount: 625,
-      orderDate: "2024-01-14",
-      expectedDelivery: "2024-01-19",
-      status: "Ordered",
-      notes: "Critical PPE restock",
-    },
-  ])
+  // Local state for forms and UI only
 
   const [newItem, setNewItem] = useState({
     name: "",
-    category: "",
+    category: "" as 'MEDICINE' | 'LAB_SUPPLY' | 'EQUIPMENT' | 'OTHER' | '',
     currentStock: "",
     minStock: "",
     maxStock: "",
@@ -173,118 +128,293 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
     batchNumber: "",
   })
 
-  const [newOrder, setNewOrder] = useState({
-    supplierId: "",
-    items: [] as { itemId: string; itemName: string; quantity: number; unitPrice: number }[],
-    notes: "",
+  const [isAddingItemDialog, setIsAddingItemDialog] = useState(false)
+  const [editItem, setEditItem] = useState({
+    name: "",
+    quantity: "",
+    minStockLevel: "",
+    maxStockLevel: "",
+    unitPrice: "",
+    supplier: "",
+    expiryDate: "",
   })
 
-  const [searchTerm, setSearchTerm] = useState("")
-  const [filterCategory, setFilterCategory] = useState("all")
-  const [filterStatus, setFilterStatus] = useState("all")
-  const [isAddingItem, setIsAddingItem] = useState(false)
-  const [isCreatingOrder, setIsCreatingOrder] = useState(false)
+  const categories = INVENTORY_CATEGORIES.map(cat => cat.label)
 
-  const categories = ["Medical Supplies", "Lab Supplies", "PPE", "Radiology", "Medical Equipment", "Pharmaceuticals"]
-  const locations = ["Storage Room A", "Storage Room B", "Lab Storage", "PPE Storage", "Radiology Dept", "Pharmacy"]
-
-  const handleAddItem = () => {
-    const item = {
-      id: `INV${String(inventory.length + 1).padStart(3, "0")}`,
-      ...newItem,
-      currentStock: Number.parseInt(newItem.currentStock),
-      minStock: Number.parseInt(newItem.minStock),
-      maxStock: Number.parseInt(newItem.maxStock),
-      unitPrice: Number.parseFloat(newItem.unitPrice),
-      lastRestocked: new Date().toISOString().split("T")[0],
-      status: "In Stock",
-    }
-    setInventory([...inventory, item])
-    setNewItem({
-      name: "",
-      category: "",
-      currentStock: "",
-      minStock: "",
-      maxStock: "",
-      unitPrice: "",
-      supplier: "",
-      location: "",
-      expiryDate: "",
-      batchNumber: "",
-    })
-    setIsAddingItem(false)
+  // Helper functions
+  const getCategoryLabel = (category: string) => {
+    const cat = INVENTORY_CATEGORIES.find(c => c.value === category)
+    return cat ? cat.label : category
   }
 
-  const handleCreateOrder = () => {
-    const totalAmount = newOrder.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
-    const supplier = suppliers.find((s) => s.id === newOrder.supplierId)
-
-    const order = {
-      id: `PO${String(orders.length + 1).padStart(3, "0")}`,
-      ...newOrder,
-      supplierName: supplier?.name || "",
-      totalAmount,
-      orderDate: new Date().toISOString().split("T")[0],
-      expectedDelivery: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], // 3 days from now
-      status: "Pending",
-    }
-    setOrders([...orders, order])
-    setNewOrder({
-      supplierId: "",
-      items: [],
-      notes: "",
-    })
-    setIsCreatingOrder(false)
+  const getCategoryValue = (label: string) => {
+    const cat = INVENTORY_CATEGORIES.find(c => c.label === label)
+    return cat ? cat.value : 'OTHER' as any
   }
 
-  const updateStock = (itemId: string, newStock: number) => {
-    setInventory(
-      inventory.map((item) => {
-        if (item.id === itemId) {
-          let status = "In Stock"
-          if (newStock === 0) status = "Out of Stock"
-          else if (newStock <= item.minStock) status = "Low Stock"
+  const getItemStatus = (quantity: number, minStock: number) => {
+    if (quantity === 0) return "Out of Stock"
+    if (quantity <= minStock) return "Low Stock"
+    return "In Stock"
+  }
 
-          return { ...item, currentStock: newStock, status }
+  // Convert Redux items to local format for compatibility
+  const convertedInventory: LocalInventoryItem[] = inventory.map(item => ({
+    id: item._id,
+    _id: item._id,
+    itemId: item.itemId,
+    name: item.itemName,
+    itemName: item.itemName,
+    category: getCategoryLabel(item.category),
+    currentStock: item.quantity,
+    quantity: item.quantity,
+    minStock: item.minStockLevel,
+    minStockLevel: item.minStockLevel,
+    maxStock: item.maxStockLevel,
+    maxStockLevel: item.maxStockLevel,
+    unitPrice: item.unitPrice,
+    supplier: item.supplier,
+    location: "Storage Room A", // Default location
+    expiryDate: item.expiryDate.split('T')[0],
+    batchNumber: item.itemId,
+    lastRestocked: item.lastUpdated?.split('T')[0] || new Date().toISOString().split('T')[0],
+    lastUpdated: item.lastUpdated,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    branchId: item.branchId,
+    status: getItemStatus(item.quantity, item.minStockLevel),
+  }))
+
+  // Event handlers
+  const handleSendAlerts = async () => {
+    try {
+      await dispatch(sendStockAlertsAsync()).unwrap()
+      // Optionally show success message
+    } catch (error) {
+      console.error('Failed to send alerts:', error)
+    }
+  }
+  
+  const handleSearchChange = (value: string) => {
+    dispatch(setSearchFilter(value))
+  }
+  
+  const handleCategoryChange = (value: string) => {
+    dispatch(setCategoryFilter(value))
+  }
+  
+  const handleStatusChange = (value: string) => {
+    dispatch(setStatusFilter(value))
+  }
+  
+  const handlePageChange = (page: number) => {
+    dispatch(setPage(page))
+  }
+
+  // Load data on component mount and when filters change
+  useEffect(() => {
+    const loadData = async () => {
+      // Build params for inventory items
+      const params: any = {
+        page: pagination.page,
+        limit: pagination.limit,
+      }
+      
+      // Only add optional parameters if they have values
+      if (filters.search) {
+        params.search = filters.search
+      }
+      if (filters.category !== 'all') {
+        params.category = getCategoryValue(filters.category)
+      }
+      if (filters.status === 'Low Stock') {
+        params.lowStock = 'true'
+      }
+      
+      // Load inventory items
+      dispatch(fetchInventoryItemsAsync(params))
+    }
+
+    // Load alerts and report only on initial mount
+    const isInitialLoad = pagination.page === 1 && !filters.search && filters.category === 'all' && filters.status === 'all'
+    if (isInitialLoad) {
+      dispatch(fetchStockAlertsAsync())
+      dispatch(fetchInventoryReportAsync())
+    }
+
+    loadData()
+
+    // Cleanup function
+    return () => {
+      if (pagination.page === 1 && !filters.search) {
+        dispatch(clearError())
+      }
+    }
+  }, [dispatch, pagination.page, pagination.limit, filters])
+
+  // Populate edit form when dialog opens
+  useEffect(() => {
+    if (dialogs.isEditingItem && dialogs.selectedItem) {
+      const item = dialogs.selectedItem
+      setEditItem({
+        name: item.itemName,
+        quantity: item.quantity.toString(),
+        minStockLevel: item.minStockLevel.toString(),
+        maxStockLevel: item.maxStockLevel.toString(),
+        unitPrice: item.unitPrice.toString(),
+        supplier: item.supplier,
+        expiryDate: item.expiryDate.split('T')[0],
+      })
+    }
+  }, [dialogs.isEditingItem, dialogs.selectedItem])
+
+  const handleAddItem = async () => {
+    try {
+      console.log('Current user data:', currentUser)
+      console.log('User prop data:', user)
+      
+      const branchId = currentUser?.branchId || currentUser?.branch || user?.branchId || user?.branch || 'default'
+      console.log('Using branchId:', branchId)
+      
+      const itemData = {
+        itemName: newItem.name,
+        category: getCategoryValue(newItem.category),
+        quantity: parseInt(newItem.currentStock) || 0,
+        minStockLevel: parseInt(newItem.minStock) || 0,
+        maxStockLevel: parseInt(newItem.maxStock) || 0,
+        unitPrice: parseFloat(newItem.unitPrice) || 0,
+        supplier: newItem.supplier,
+        expiryDate: newItem.expiryDate,
+        branchId: branchId,
+      }
+
+      await dispatch(addInventoryItemAsync(itemData)).unwrap()
+      
+      // Reset form and close dialog on success
+      setNewItem({
+        name: "",
+        category: "" as any,
+        currentStock: "",
+        minStock: "",
+        maxStock: "",
+        unitPrice: "",
+        supplier: "",
+        location: "",
+        expiryDate: "",
+        batchNumber: "",
+      })
+      setIsAddingItemDialog(false)
+      
+      // Refresh the list
+      const params: any = {
+        page: pagination.page,
+        limit: pagination.limit,
+      }
+      
+      if (filters.search) {
+        params.search = filters.search
+      }
+      if (filters.category !== 'all') {
+        params.category = getCategoryValue(filters.category)
+      }
+      if (filters.status === 'Low Stock') {
+        params.lowStock = 'true'
+      }
+      
+      dispatch(fetchInventoryItemsAsync(params))
+    } catch (error) {
+      console.error('Failed to add item:', error)
+    }
+  }
+
+
+  const updateStock = async (itemId: string, newStock: number) => {
+    try {
+      await dispatch(updateInventoryItemAsync({ 
+        itemId, 
+        updateData: { quantity: newStock } 
+      })).unwrap()
+      
+      // Refresh the list to get updated data
+      const params: any = {
+        page: pagination.page,
+        limit: pagination.limit,
+      }
+      
+      if (filters.search) {
+        params.search = filters.search
+      }
+      if (filters.category !== 'all') {
+        params.category = getCategoryValue(filters.category)
+      }
+      if (filters.status === 'Low Stock') {
+        params.lowStock = 'true'
+      }
+      
+      dispatch(fetchInventoryItemsAsync(params))
+    } catch (error) {
+      console.error('Failed to update stock:', error)
+    }
+  }
+
+  const handleEditItem = (item: LocalInventoryItem) => {
+    // Convert back to InventoryItem format for Redux
+    const inventoryItem = inventory.find(inv => inv._id === item._id || inv._id === item.id)
+    if (inventoryItem) {
+      dispatch(openEditDialog(inventoryItem))
+    }
+  }
+
+
+  const handleSubmitEdit = async () => {
+    if (!dialogs.selectedItem) return
+    
+    try {
+      await dispatch(updateInventoryItemAsync({
+        itemId: dialogs.selectedItem._id,
+        updateData: {
+          itemName: editItem.name,
+          quantity: parseInt(editItem.quantity) || 0,
+          minStockLevel: parseInt(editItem.minStockLevel) || 0,
+          maxStockLevel: parseInt(editItem.maxStockLevel) || 0,
+          unitPrice: parseFloat(editItem.unitPrice) || 0,
+          supplier: editItem.supplier,
+          expiryDate: editItem.expiryDate,
         }
-        return item
-      }),
-    )
-  }
-
-  const addItemToOrder = (item: any) => {
-    const orderItem = {
-      itemId: item.id,
-      itemName: item.name,
-      quantity: 1,
-      unitPrice: item.unitPrice,
+      })).unwrap()
+      
+      dispatch(closeEditDialog())
+      
+      // Refresh the list to get updated data
+      const params: any = {
+        page: pagination.page,
+        limit: pagination.limit,
+      }
+      
+      if (filters.search) {
+        params.search = filters.search
+      }
+      if (filters.category !== 'all') {
+        params.category = getCategoryValue(filters.category)
+      }
+      if (filters.status === 'Low Stock') {
+        params.lowStock = 'true'
+      }
+      
+      dispatch(fetchInventoryItemsAsync(params))
+    } catch (error) {
+      console.error('Failed to update item:', error)
     }
-    setNewOrder({
-      ...newOrder,
-      items: [...newOrder.items, orderItem],
-    })
   }
 
-  const removeItemFromOrder = (index: number) => {
-    setNewOrder({
-      ...newOrder,
-      items: newOrder.items.filter((_, i) => i !== index),
-    })
-  }
+  const filteredInventory = convertedInventory.filter((item) => {
+    const matchesSearch = filters.search === '' ||
+      item.name.toLowerCase().includes(filters.search.toLowerCase()) ||
+      item.id.toLowerCase().includes(filters.search.toLowerCase()) ||
+      (item.batchNumber || '').toLowerCase().includes(filters.search.toLowerCase())
 
-  const updateOrderItemQuantity = (index: number, quantity: number) => {
-    const updatedItems = newOrder.items.map((item, i) => (i === index ? { ...item, quantity } : item))
-    setNewOrder({ ...newOrder, items: updatedItems })
-  }
-
-  const filteredInventory = inventory.filter((item) => {
-    const matchesSearch =
-      item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.batchNumber.toLowerCase().includes(searchTerm.toLowerCase())
-
-    const matchesCategory = filterCategory === "all" || item.category === filterCategory
-    const matchesStatus = filterStatus === "all" || item.status === filterStatus
+    const matchesCategory = filters.category === "all" || item.category === filters.category
+    const matchesStatus = filters.status === "all" || item.status === filters.status
 
     return matchesSearch && matchesCategory && matchesStatus
   })
@@ -304,53 +434,71 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
     }
   }
 
-  const getOrderStatusColor = (status: string) => {
-    switch (status) {
-      case "Pending":
-        return "bg-secondary"
-      case "Ordered":
-        return "bg-accent"
-      case "Delivered":
-        return "bg-primary"
-      case "Cancelled":
-        return "bg-destructive"
-      default:
-        return "bg-muted"
-    }
-  }
 
-  const getStockLevel = (item: any) => {
+  const getStockLevel = (item: LocalInventoryItem) => {
     return ((item.currentStock / item.maxStock) * 100).toFixed(1)
   }
 
   const getLowStockItems = () => {
-    return inventory.filter((item) => item.currentStock <= item.minStock)
+    return convertedInventory.filter((item) => item.currentStock <= item.minStock)
   }
 
   const getOutOfStockItems = () => {
-    return inventory.filter((item) => item.currentStock === 0)
+    return convertedInventory.filter((item) => item.currentStock === 0)
   }
 
   const getTotalInventoryValue = () => {
-    return inventory.reduce((sum, item) => sum + item.currentStock * item.unitPrice, 0)
+    return convertedInventory.reduce((sum, item) => sum + item.currentStock * item.unitPrice, 0)
+  }
+
+  if (isLoading && convertedInventory.length === 0) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+          <p className="mt-4 text-muted-foreground">Loading inventory...</p>
+        </div>
+      </div>
+    )
   }
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="bg-destructive/10 border border-destructive/20 rounded-md p-4">
+          <p className="text-destructive text-sm">{error}</p>
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold text-foreground">Inventory Management</h2>
           <p className="text-muted-foreground">Manage medical supplies, equipment, and stock levels</p>
         </div>
         <div className="flex gap-2">
-          <Dialog open={isAddingItem} onOpenChange={setIsAddingItem}>
+          <Button 
+            variant="outline" 
+            onClick={handleSendAlerts}
+            disabled={isSendingAlerts}
+          >
+            {isSendingAlerts ? 'Sending...' : 'Send Alerts'}
+          </Button>
+          
+          <Dialog open={isAddingItemDialog} onOpenChange={setIsAddingItemDialog}>
             <DialogTrigger asChild>
               <Button className="bg-primary hover:bg-primary/90">Add Item</Button>
             </DialogTrigger>
             <DialogContent className="max-w-2xl">
               <DialogHeader>
                 <DialogTitle>Add New Inventory Item</DialogTitle>
-                <DialogDescription>Add a new item to the inventory system</DialogDescription>
+                <DialogDescription>
+                  <div>Add a new item to the inventory system</div>
+                  <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-md">
+                    <span className="text-sm font-medium text-blue-800">
+                      Adding to: {getCurrentBranchName()}
+                    </span>
+                  </div>
+                </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="grid grid-cols-2 gap-4">
@@ -365,14 +513,14 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="category">Category</Label>
-                    <Select onValueChange={(value) => setNewItem({ ...newItem, category: value })}>
+                    <Select onValueChange={(value) => setNewItem({ ...newItem, category: getCategoryValue(value) })}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select category" />
                       </SelectTrigger>
                       <SelectContent>
-                        {categories.map((category) => (
-                          <SelectItem key={category} value={category}>
-                            {category}
+                        {INVENTORY_CATEGORIES.map((category) => (
+                          <SelectItem key={category.value} value={category.label}>
+                            {category.label}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -425,181 +573,34 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="supplier">Supplier</Label>
-                    <Select onValueChange={(value) => setNewItem({ ...newItem, supplier: value })}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select supplier" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {suppliers.map((supplier) => (
-                          <SelectItem key={supplier.id} value={supplier.name}>
-                            {supplier.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="location">Storage Location</Label>
-                    <Select onValueChange={(value) => setNewItem({ ...newItem, location: value })}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select location" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {locations.map((location) => (
-                          <SelectItem key={location} value={location}>
-                            {location}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="expiryDate">Expiry Date</Label>
                     <Input
-                      id="expiryDate"
-                      type="date"
-                      value={newItem.expiryDate}
-                      onChange={(e) => setNewItem({ ...newItem, expiryDate: e.target.value })}
+                      id="supplier"
+                      value={newItem.supplier}
+                      onChange={(e) => setNewItem({ ...newItem, supplier: e.target.value })}
+                      placeholder="Enter supplier name"
                     />
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="batchNumber">Batch Number</Label>
+                  <Label htmlFor="expiryDate">Expiry Date</Label>
                   <Input
-                    id="batchNumber"
-                    value={newItem.batchNumber}
-                    onChange={(e) => setNewItem({ ...newItem, batchNumber: e.target.value })}
-                    placeholder="Enter batch number"
+                    id="expiryDate"
+                    type="date"
+                    value={newItem.expiryDate}
+                    onChange={(e) => setNewItem({ ...newItem, expiryDate: e.target.value })}
                   />
                 </div>
               </div>
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setIsAddingItem(false)}>
+                <Button variant="outline" onClick={() => setIsAddingItemDialog(false)}>
                   Cancel
                 </Button>
                 <Button
                   onClick={handleAddItem}
                   className="bg-primary hover:bg-primary/90"
-                  disabled={!newItem.name || !newItem.category || !newItem.currentStock}
+                  disabled={!newItem.name || !newItem.category || !newItem.currentStock || isAddingItem}
                 >
-                  Add Item
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-
-          <Dialog open={isCreatingOrder} onOpenChange={setIsCreatingOrder}>
-            <DialogTrigger asChild>
-              <Button variant="outline">Create Order</Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Create Purchase Order</DialogTitle>
-                <DialogDescription>Create a new purchase order for inventory restocking</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="space-y-2">
-                  <Label htmlFor="supplier">Supplier</Label>
-                  <Select onValueChange={(value) => setNewOrder({ ...newOrder, supplierId: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select supplier" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {suppliers.map((supplier) => (
-                        <SelectItem key={supplier.id} value={supplier.id}>
-                          {supplier.name} - {supplier.deliveryTime}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Add Items to Order</Label>
-                  <Select
-                    onValueChange={(value) => {
-                      const item = inventory.find((i) => i.id === value)
-                      if (item) addItemToOrder(item)
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select item to add" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {inventory
-                        .filter((item) => item.status === "Low Stock" || item.status === "Out of Stock")
-                        .map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.name} - Current: {item.currentStock} (Min: {item.minStock})
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {newOrder.items.length > 0 && (
-                  <div className="space-y-2">
-                    <Label>Order Items</Label>
-                    <div className="border rounded-lg p-4 space-y-3">
-                      {newOrder.items.map((item, index) => (
-                        <div key={index} className="flex items-center gap-4">
-                          <div className="flex-1">
-                            <p className="text-sm font-medium">{item.itemName}</p>
-                            <p className="text-xs text-muted-foreground">Unit Price: ${item.unitPrice}</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Label htmlFor={`quantity-${index}`} className="text-sm">
-                              Qty:
-                            </Label>
-                            <Input
-                              id={`quantity-${index}`}
-                              type="number"
-                              value={item.quantity}
-                              onChange={(e) => updateOrderItemQuantity(index, Number.parseInt(e.target.value) || 0)}
-                              className="w-20"
-                              min="1"
-                            />
-                          </div>
-                          <div className="text-sm font-medium">${(item.quantity * item.unitPrice).toFixed(2)}</div>
-                          <Button variant="outline" size="sm" onClick={() => removeItemFromOrder(index)}>
-                            Remove
-                          </Button>
-                        </div>
-                      ))}
-                      <div className="border-t pt-3 mt-3">
-                        <div className="flex justify-between font-medium">
-                          <span>Total Amount:</span>
-                          <span>
-                            ${newOrder.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0).toFixed(2)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <Label htmlFor="orderNotes">Order Notes</Label>
-                  <Textarea
-                    id="orderNotes"
-                    value={newOrder.notes}
-                    onChange={(e) => setNewOrder({ ...newOrder, notes: e.target.value })}
-                    placeholder="Enter order notes..."
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setIsCreatingOrder(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleCreateOrder}
-                  className="bg-primary hover:bg-primary/90"
-                  disabled={!newOrder.supplierId || newOrder.items.length === 0}
-                >
-                  Create Order
+                  {isAddingItem ? 'Adding...' : 'Add Item'}
                 </Button>
               </div>
             </DialogContent>
@@ -610,9 +611,8 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
       <Tabs defaultValue="inventory" className="space-y-4">
         <TabsList>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
-          <TabsTrigger value="orders">Purchase Orders</TabsTrigger>
-          <TabsTrigger value="suppliers">Suppliers</TabsTrigger>
           <TabsTrigger value="reports">Reports</TabsTrigger>
+          {alerts && <TabsTrigger value="alerts">Alerts</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="inventory" className="space-y-4">
@@ -620,11 +620,11 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
           <div className="flex gap-4 flex-wrap">
             <Input
               placeholder="Search items by name, ID, or batch number..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              value={filters.search}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="max-w-sm"
             />
-            <Select value={filterCategory} onValueChange={setFilterCategory}>
+            <Select value={filters.category} onValueChange={handleCategoryChange}>
               <SelectTrigger className="w-48">
                 <SelectValue placeholder="Filter by category" />
               </SelectTrigger>
@@ -637,7 +637,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <Select value={filters.status} onValueChange={handleStatusChange}>
               <SelectTrigger className="w-48">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
@@ -658,7 +658,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 <span className="text-2xl">📦</span>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{inventory.length}</div>
+                <div className="text-2xl font-bold">{report?.summary?.totalItems || convertedInventory.length}</div>
                 <p className="text-xs text-muted-foreground">Inventory items</p>
               </CardContent>
             </Card>
@@ -669,7 +669,9 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 <span className="text-2xl">⚠️</span>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-secondary">{getLowStockItems().length}</div>
+                <div className="text-2xl font-bold text-secondary">
+                  {alerts?.summary?.warningAlerts || getLowStockItems().length}
+                </div>
                 <p className="text-xs text-muted-foreground">Items need restocking</p>
               </CardContent>
             </Card>
@@ -691,7 +693,9 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 <span className="text-2xl">💰</span>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">${getTotalInventoryValue().toLocaleString()}</div>
+                <div className="text-2xl font-bold">
+                  ${(report?.summary?.totalValue || getTotalInventoryValue()).toLocaleString()}
+                </div>
                 <p className="text-xs text-muted-foreground">Inventory value</p>
               </CardContent>
             </Card>
@@ -706,15 +710,15 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                     <div>
                       <CardTitle className="flex items-center gap-2">
                         {item.name}
-                        <Badge variant="secondary">{item.id}</Badge>
+                        <Badge variant="secondary">{item.itemId || item.id}</Badge>
                         <Badge className={getStatusColor(item.status)}>{item.status}</Badge>
                       </CardTitle>
                       <CardDescription>
-                        {item.category} • {item.supplier} • Location: {item.location}
+                        {item.category} • {item.supplier} • Location: {item.location || "N/A"}
                       </CardDescription>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm text-muted-foreground">Batch: {item.batchNumber}</p>
+                      <p className="text-sm text-muted-foreground">Batch: {item.batchNumber || "N/A"}</p>
                       <p className="text-sm text-muted-foreground">Expires: {item.expiryDate}</p>
                     </div>
                   </div>
@@ -749,7 +753,7 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                           <span className="text-sm">Capacity</span>
                           <span className="text-sm">{getStockLevel(item)}%</span>
                         </div>
-                        <Progress value={Number.parseFloat(getStockLevel(item))} />
+                        <Progress value={parseFloat(getStockLevel(item))} />
                         <p className="text-xs text-muted-foreground">
                           {item.currentStock} / {item.maxStock} units
                         </p>
@@ -767,15 +771,16 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                             type="number"
                             defaultValue={item.currentStock}
                             className="w-20 h-8"
-                            onBlur={(e) => updateStock(item.id, Number.parseInt(e.target.value) || 0)}
+                            onBlur={(e) => updateStock(item._id || item.id, parseInt(e.target.value) || 0)}
                           />
                         </div>
                         <div className="flex gap-1">
-                          <Button variant="outline" size="sm">
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => handleEditItem(item)}
+                          >
                             Edit
-                          </Button>
-                          <Button variant="outline" size="sm">
-                            History
                           </Button>
                         </div>
                       </div>
@@ -785,104 +790,125 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
               </Card>
             ))}
           </div>
+
+          {/* Pagination */}
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center justify-between">
+              <div className="text-sm text-muted-foreground">
+                Showing {((pagination.page - 1) * pagination.limit) + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} items
+              </div>
+              <div className="flex gap-2">
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  disabled={!pagination.hasPrevPage}
+                  onClick={() => handlePageChange(pagination.page - 1)}
+                >
+                  Previous
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  disabled={!pagination.hasNextPage}
+                  onClick={() => handlePageChange(pagination.page + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </TabsContent>
 
-        <TabsContent value="orders" className="space-y-4">
-          <div className="grid gap-4">
-            {orders.map((order) => (
-              <Card key={order.id}>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="flex items-center gap-2">
-                        Order {order.id}
-                        <Badge className={getOrderStatusColor(order.status)}>{order.status}</Badge>
-                      </CardTitle>
-                      <CardDescription>
-                        Supplier: {order.supplierName} • Total: ${order.totalAmount}
-                      </CardDescription>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground">Ordered: {order.orderDate}</p>
-                      <p className="text-sm text-muted-foreground">Expected: {order.expectedDelivery}</p>
-                    </div>
+
+        {alerts && (
+          <TabsContent value="alerts" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Alert Summary</CardTitle>
+                <CardDescription>Current inventory alerts overview</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="text-center">
+                    <div className="text-2xl font-bold">{alerts.summary.totalAlerts}</div>
+                    <p className="text-xs text-muted-foreground">Total Alerts</p>
                   </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-destructive">{alerts.summary.criticalAlerts}</div>
+                    <p className="text-xs text-muted-foreground">Critical</p>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-secondary">{alerts.summary.warningAlerts}</div>
+                    <p className="text-xs text-muted-foreground">Warning</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {alerts.alerts.lowStock.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Low Stock Items</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2">
-                    <p className="text-sm font-medium text-foreground">Order Items</p>
-                    {order.items.map((item, index) => (
-                      <div key={index} className="flex justify-between text-sm">
-                        <span>
-                          {item.itemName} x {item.quantity}
-                        </span>
-                        <span>${(item.quantity * item.unitPrice).toFixed(2)}</span>
+                    {alerts.alerts.lowStock.map((alert, index) => (
+                      <div key={index} className="flex items-center justify-between p-2 border rounded">
+                        <div>
+                          <p className="font-medium">{alert.itemName}</p>
+                          <p className="text-sm text-muted-foreground">{alert.message}</p>
+                        </div>
+                        <Badge variant="secondary">{alert.quantity} remaining</Badge>
                       </div>
                     ))}
-                    {order.notes && (
-                      <div className="mt-3">
-                        <p className="text-sm font-medium text-foreground">Notes</p>
-                        <p className="text-sm text-muted-foreground">{order.notes}</p>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex gap-2 mt-4">
-                    <Button variant="outline" size="sm">
-                      View Details
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      Track Order
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      Print PO
-                    </Button>
                   </div>
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        </TabsContent>
+            )}
 
-        <TabsContent value="suppliers" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {suppliers.map((supplier) => (
-              <Card key={supplier.id}>
+            {alerts.alerts.expiring.length > 0 && (
+              <Card>
                 <CardHeader>
-                  <CardTitle>{supplier.name}</CardTitle>
-                  <CardDescription>Contact: {supplier.contact}</CardDescription>
+                  <CardTitle>Expiring Items</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span>Phone:</span>
-                      <span>{supplier.phone}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Email:</span>
-                      <span>{supplier.email}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Rating:</span>
-                      <span>{supplier.rating}/5.0</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Delivery:</span>
-                      <span>{supplier.deliveryTime}</span>
-                    </div>
-                  </div>
-                  <div className="flex gap-2 mt-4">
-                    <Button variant="outline" size="sm">
-                      Contact
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      View Orders
-                    </Button>
+                  <div className="space-y-2">
+                    {alerts.alerts.expiring.map((alert, index) => (
+                      <div key={index} className="flex items-center justify-between p-2 border rounded">
+                        <div>
+                          <p className="font-medium">{alert.itemName}</p>
+                          <p className="text-sm text-muted-foreground">{alert.message}</p>
+                        </div>
+                        <Badge variant="secondary">{alert.daysToExpiry} days</Badge>
+                      </div>
+                    ))}
                   </div>
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        </TabsContent>
+            )}
+
+            {alerts.alerts.expired.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Expired Items</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    {alerts.alerts.expired.map((alert, index) => (
+                      <div key={index} className="flex items-center justify-between p-2 border rounded">
+                        <div>
+                          <p className="font-medium">{alert.itemName}</p>
+                          <p className="text-sm text-muted-foreground">{alert.message}</p>
+                        </div>
+                        <Badge variant="destructive">Expired {alert.daysSinceExpiry} days ago</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+        )}
 
         <TabsContent value="reports" className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
@@ -895,12 +921,12 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                 <div className="space-y-4">
                   <div className="flex justify-between items-center">
                     <span>Total Items</span>
-                    <span className="font-bold">{inventory.length}</span>
+                    <span className="font-bold">{report?.summary?.totalItems || convertedInventory.length}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span>In Stock</span>
                     <span className="font-bold text-primary">
-                      {inventory.filter((i) => i.status === "In Stock").length}
+                      {convertedInventory.filter((i) => i.status === "In Stock").length}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
@@ -913,7 +939,9 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
                   </div>
                   <div className="flex justify-between items-center">
                     <span>Total Value</span>
-                    <span className="font-bold">${getTotalInventoryValue().toLocaleString()}</span>
+                    <span className="font-bold">
+                      ${(report?.summary?.totalValue || getTotalInventoryValue()).toLocaleString()}
+                    </span>
                   </div>
                 </div>
               </CardContent>
@@ -926,23 +954,29 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {categories.map((category) => {
-                    const categoryItems = inventory.filter((item) => item.category === category)
+                  {(report?.categoryBreakdown || categories.map((category: string) => {
+                    const categoryItems = convertedInventory.filter((item: LocalInventoryItem) => item.category === category)
                     const categoryValue = categoryItems.reduce(
-                      (sum, item) => sum + item.currentStock * item.unitPrice,
+                      (sum: number, item: LocalInventoryItem) => sum + item.currentStock * item.unitPrice,
                       0,
                     )
-
-                    return (
-                      <div key={category} className="flex justify-between items-center">
-                        <span>{category}</span>
-                        <div className="text-right">
-                          <span className="font-bold">{categoryItems.length} items</span>
-                          <span className="text-sm text-muted-foreground ml-2">${categoryValue.toLocaleString()}</span>
-                        </div>
+                    return {
+                      _id: category,
+                      totalItems: categoryItems.length,
+                      totalValue: categoryValue,
+                      lowStockItems: categoryItems.filter((item: LocalInventoryItem) => item.status === "Low Stock").length
+                    }
+                  })).map((category: any) => (
+                    <div key={category._id} className="flex justify-between items-center">
+                      <span>{category._id}</span>
+                      <div className="text-right">
+                        <span className="font-bold">{category.totalItems} items</span>
+                        <span className="text-sm text-muted-foreground ml-2">
+                          ${category.totalValue.toLocaleString()}
+                        </span>
                       </div>
-                    )
-                  })}
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
@@ -950,13 +984,119 @@ export function InventoryManagement({ user }: InventoryManagementProps) {
         </TabsContent>
       </Tabs>
 
-      {filteredInventory.length === 0 && (
+      {filteredInventory.length === 0 && !isLoading && (
         <Card>
           <CardContent className="text-center py-8">
             <p className="text-muted-foreground">No inventory items found matching your search criteria.</p>
           </CardContent>
         </Card>
       )}
+
+      {/* Edit Item Dialog */}
+      <Dialog open={dialogs.isEditingItem} onOpenChange={(open) => !open && dispatch(closeEditDialog())}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Item</DialogTitle>
+            <DialogDescription>
+              Update the inventory item details.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-name" className="text-right">
+                Name
+              </Label>
+              <Input
+                id="edit-name"
+                value={editItem.name}
+                onChange={(e) => setEditItem({ ...editItem, name: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-quantity" className="text-right">
+                Quantity
+              </Label>
+              <Input
+                id="edit-quantity"
+                type="number"
+                value={editItem.quantity}
+                onChange={(e) => setEditItem({ ...editItem, quantity: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-min-stock" className="text-right">
+                Min Stock
+              </Label>
+              <Input
+                id="edit-min-stock"
+                type="number"
+                value={editItem.minStockLevel}
+                onChange={(e) => setEditItem({ ...editItem, minStockLevel: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-max-stock" className="text-right">
+                Max Stock
+              </Label>
+              <Input
+                id="edit-max-stock"
+                type="number"
+                value={editItem.maxStockLevel}
+                onChange={(e) => setEditItem({ ...editItem, maxStockLevel: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-unit-price" className="text-right">
+                Unit Price
+              </Label>
+              <Input
+                id="edit-unit-price"
+                type="number"
+                step="0.01"
+                value={editItem.unitPrice}
+                onChange={(e) => setEditItem({ ...editItem, unitPrice: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-supplier" className="text-right">
+                Supplier
+              </Label>
+              <Input
+                id="edit-supplier"
+                value={editItem.supplier}
+                onChange={(e) => setEditItem({ ...editItem, supplier: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-expiry" className="text-right">
+                Expiry Date
+              </Label>
+              <Input
+                id="edit-expiry"
+                type="date"
+                value={editItem.expiryDate}
+                onChange={(e) => setEditItem({ ...editItem, expiryDate: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => dispatch(closeEditDialog())}>
+              Cancel
+            </Button>
+            <Button onClick={handleSubmitEdit}>
+              Save Changes
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
     </div>
   )
 }
